@@ -135,7 +135,9 @@ namespace qci
         {
             m_CurrentTexture = target;
         }
-        if (target != m_CurrentTexture || m_vBatchVertices.size() >= MAX_BATCH_VERTICES)
+        constexpr std::size_t QUAD_VERTEX_COUNT = 6;
+        if (target != m_CurrentTexture ||
+            m_vBatchVertices.size() + QUAD_VERTEX_COUNT > MAX_BATCH_VERTICES)
         {
             Flush();
             m_CurrentTexture = target;
