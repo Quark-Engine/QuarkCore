@@ -52,6 +52,12 @@ set(VULKAN_EXTRA_INCLUDES
 if(MINGW)
     set(_MINGW_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/external/mingw64")
     list(PREPEND VULKAN_EXTRA_INCLUDES "${_MINGW_ROOT}/include")
+
+    foreach(_mingw_system_library IN ITEMS d3d11 dxgi d3dcompiler dxguid opengl32 winmm)
+        add_library("MinGW::${_mingw_system_library}" STATIC IMPORTED GLOBAL)
+        set_target_properties("MinGW::${_mingw_system_library}" PROPERTIES
+            IMPORTED_LOCATION "${_MINGW_ROOT}/lib/lib${_mingw_system_library}.a")
+    endforeach()
 endif()
 
 if(WIN32)
@@ -100,7 +106,11 @@ if(WIN32)
             set(_dll_rel "${VULKAN_EXTERNAL_DIR}/lib/${BASE_NAME}.dll")
             set(_dll_dbg "${VULKAN_EXTERNAL_DIR}/lib/${BASE_NAME}d.dll")
         elseif(MINGW)
-            set(_lib_rel "${VULKAN_EXTERNAL_DIR}/lib/mingw/release/lib${BASE_NAME}.dll.a")
+            if(BASE_NAME STREQUAL "SPIRV-Tools-opt")
+                set(_lib_rel "${_MINGW_ROOT}/lib/lib${BASE_NAME}.dll.a")
+            else()
+                set(_lib_rel "${VULKAN_EXTERNAL_DIR}/lib/mingw/release/lib${BASE_NAME}.dll.a")
+            endif()
             set(_lib_dbg "${_lib_rel}")
             set(_dll_rel "${VULKAN_EXTERNAL_DIR}/lib/mingw/release/lib${BASE_NAME}.dll")
             set(_dll_dbg "${VULKAN_EXTERNAL_DIR}/lib/mingw/debug/lib${BASE_NAME}.dll")
@@ -820,7 +830,8 @@ function(qc_configure_backend_target TARGET_NAME BACKEND_NAME)
             target_link_libraries(${TARGET_NAME} PUBLIC
                 SDL3::SDL3
                 glad
-                OpenGL::GL
+                $<$<BOOL:${MINGW}>:MinGW::opengl32>
+                $<$<NOT:$<BOOL:${MINGW}>>:OpenGL::GL>
                 assimp::assimp
                 freetype
                 OpenAL::OpenAL
@@ -921,10 +932,10 @@ function(qc_configure_backend_target TARGET_NAME BACKEND_NAME)
         target_compile_definitions(${TARGET_NAME} INTERFACE QC_ENABLE_D3D11)
         target_link_libraries(${TARGET_NAME} PUBLIC
             SDL3::SDL3
-            d3d11
-            dxgi
-            d3dcompiler
-            dxguid
+            MinGW::d3d11
+            MinGW::dxgi
+            MinGW::d3dcompiler
+            MinGW::dxguid
             OpenAL::OpenAL
         )
     else()
@@ -1022,7 +1033,8 @@ target_compile_definitions(QuarkCore-Combined INTERFACE QC_ENABLE_OPENGL QC_ENAB
 if(WIN32)
     target_compile_definitions(QuarkCore-Combined PRIVATE QC_ENABLE_D3D11)
     target_compile_definitions(QuarkCore-Combined INTERFACE QC_ENABLE_D3D11)
-    target_link_libraries(QuarkCore-Combined PUBLIC d3d11 dxgi d3dcompiler dxguid)
+    target_link_libraries(QuarkCore-Combined PUBLIC
+        MinGW::d3d11 MinGW::dxgi MinGW::d3dcompiler MinGW::dxguid)
 endif()
 set_target_properties(QuarkCore-OpenGL PROPERTIES OUTPUT_NAME QuarkCore-OpenGL)
 

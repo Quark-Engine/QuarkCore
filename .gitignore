@@ -23,6 +23,8 @@
 
 # Executables
 *.exe
+!external/mingw64/bin/ar.exe
+!external/mingw64/bin/ranlib.exe
 *.out
 *.app
 
