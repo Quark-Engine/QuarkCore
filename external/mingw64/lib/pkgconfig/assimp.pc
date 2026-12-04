@@ -1,0 +1,9 @@
+libdir=/mingw64/lib
+includedir=/mingw64/include
+
+Name: Assimp
+Description: Import various well-known 3D model formats in an uniform manner.
+Version: 6.0.6
+Libs: -L${libdir} -lassimp
+Libs.private:  -loptimized;D:/M/msys64/mingw64/lib/libz.dll.a;debug;D:/M/msys64/mingw64/lib/libz.dll.a
+Cflags: -I${includedir}

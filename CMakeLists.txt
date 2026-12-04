@@ -50,8 +50,7 @@ set(VULKAN_EXTRA_INCLUDES
     "${VULKAN_EXTERNAL_DIR}/include/glslang"
 )
 if(MINGW)
-    get_filename_component(_MINGW_BIN_DIR "${CMAKE_CXX_COMPILER}" DIRECTORY)
-    get_filename_component(_MINGW_ROOT "${_MINGW_BIN_DIR}" DIRECTORY)
+    set(_MINGW_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/external/mingw64")
     list(PREPEND VULKAN_EXTRA_INCLUDES "${_MINGW_ROOT}/include")
 endif()
 
@@ -156,7 +155,7 @@ if(WIN32)
             if(NOT EXISTS "${_file}")
                 message(FATAL_ERROR
                     "Missing MinGW Vulkan dependency: ${_file}\n"
-                    "Install the MSYS2 UCRT64 glslang, shaderc, and spirv-cross packages.")
+                    "Place the MINGW64 glslang, shaderc, and spirv-cross packages in external/mingw64.")
             endif()
         endforeach()
 
@@ -431,7 +430,7 @@ elseif(MINGW)
     if(NOT EXISTS "${_MINGW_ASSIMP_IMPLIB}" OR NOT EXISTS "${_MINGW_ASSIMP_DLL}")
         message(FATAL_ERROR
             "Missing MinGW Assimp runtime under ${_MINGW_ROOT}.\n"
-            "Install the MSYS2 UCRT64 assimp package.")
+            "Place the MSVCRT-compatible MINGW64 Assimp package in external/mingw64.")
     endif()
     target_include_directories(assimp::assimp BEFORE INTERFACE "${_MINGW_ROOT}/include")
     set_target_properties(assimp::assimp PROPERTIES
@@ -563,7 +562,28 @@ if(WIN32 OR APPLE)
     target_include_directories(OpenSSL::Crypto INTERFACE "${OPENSSL_EXTERNAL_DIR}/include")
     target_include_directories(OpenSSL::SSL INTERFACE "${OPENSSL_EXTERNAL_DIR}/include")
 
-    if(WIN32)
+    if(MINGW)
+        target_include_directories(OpenSSL::Crypto INTERFACE "${_MINGW_ROOT}/include")
+        target_include_directories(OpenSSL::SSL INTERFACE "${_MINGW_ROOT}/include")
+        set_target_properties(OpenSSL::Crypto PROPERTIES
+            IMPORTED_CONFIGURATIONS "DEBUG;RELEASE"
+            IMPORTED_IMPLIB_DEBUG   "${_MINGW_ROOT}/lib/libcrypto.dll.a"
+            IMPORTED_IMPLIB_RELEASE "${_MINGW_ROOT}/lib/libcrypto.dll.a"
+            IMPORTED_LOCATION_DEBUG   "${_MINGW_ROOT}/bin/libcrypto-4-x64.dll"
+            IMPORTED_LOCATION_RELEASE "${_MINGW_ROOT}/bin/libcrypto-4-x64.dll"
+            MAP_IMPORTED_CONFIG_MINSIZEREL Release
+            MAP_IMPORTED_CONFIG_RELWITHDEBINFO Release
+        )
+        set_target_properties(OpenSSL::SSL PROPERTIES
+            IMPORTED_CONFIGURATIONS "DEBUG;RELEASE"
+            IMPORTED_IMPLIB_DEBUG   "${_MINGW_ROOT}/lib/libssl.dll.a"
+            IMPORTED_IMPLIB_RELEASE "${_MINGW_ROOT}/lib/libssl.dll.a"
+            IMPORTED_LOCATION_DEBUG   "${_MINGW_ROOT}/bin/libssl-4-x64.dll"
+            IMPORTED_LOCATION_RELEASE "${_MINGW_ROOT}/bin/libssl-4-x64.dll"
+            MAP_IMPORTED_CONFIG_MINSIZEREL Release
+            MAP_IMPORTED_CONFIG_RELWITHDEBINFO Release
+        )
+    elseif(WIN32)
         set_target_properties(OpenSSL::Crypto PROPERTIES
             IMPORTED_CONFIGURATIONS "DEBUG;RELEASE"
             IMPORTED_IMPLIB_DEBUG   "${OPENSSL_EXTERNAL_DIR}/lib/debug/libcrypto.lib"
@@ -619,7 +639,18 @@ endif()
 if(NOT ANDROID)
     add_library(CURL::libcurl SHARED IMPORTED GLOBAL)
     target_include_directories(CURL::libcurl INTERFACE "${CURL_EXTERNAL_DIR}/include")
-    if(WIN32)
+    if(MINGW)
+        target_include_directories(CURL::libcurl INTERFACE "${_MINGW_ROOT}/include")
+        set_target_properties(CURL::libcurl PROPERTIES
+            IMPORTED_CONFIGURATIONS "DEBUG;RELEASE"
+            IMPORTED_IMPLIB_DEBUG   "${_MINGW_ROOT}/lib/libcurl.dll.a"
+            IMPORTED_IMPLIB_RELEASE "${_MINGW_ROOT}/lib/libcurl.dll.a"
+            IMPORTED_LOCATION_DEBUG   "${_MINGW_ROOT}/bin/libcurl-4.dll"
+            IMPORTED_LOCATION_RELEASE "${_MINGW_ROOT}/bin/libcurl-4.dll"
+            MAP_IMPORTED_CONFIG_MINSIZEREL Release
+            MAP_IMPORTED_CONFIG_RELWITHDEBINFO Release
+        )
+    elseif(WIN32)
         set_target_properties(CURL::libcurl PROPERTIES
             IMPORTED_CONFIGURATIONS "DEBUG;RELEASE"
             IMPORTED_IMPLIB_DEBUG   "${CURL_EXTERNAL_DIR}/lib/debug/libcurl-d_imp.lib"
