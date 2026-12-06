@@ -410,6 +410,14 @@ namespace qci
             return m_VkSwapChain.GetImageCount();
         }
         void SetMSAASamples(int samples);
+        void SetGpuPreference(int preference)
+        {
+            m_GpuPreference = preference;
+        }
+        const std::string& GetGpuName() const
+        {
+            return m_GpuName;
+        }
         VkSampleCountFlagBits GetVulkanMSAASamples() const
         {
             return m_MsaaSamples;
@@ -634,6 +642,8 @@ namespace qci
         uint32_t m_ImageIndex = 0;
         uint32_t m_GraphicsQueueFamily = UINT32_MAX;
         int m_RequestedMsaaSamples = 1;
+        int m_GpuPreference = 0;
+        std::string m_GpuName;
         VkSampleCountFlagBits m_MsaaSamples = VK_SAMPLE_COUNT_1_BIT;
 
         uint32_t m_WhiteTextureId = 0;

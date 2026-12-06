@@ -284,6 +284,7 @@ namespace qci
 
         const char* pVendor = reinterpret_cast<const char*>(glGetString(GL_VENDOR));
         const char* pRenderer = reinterpret_cast<const char*>(glGetString(GL_RENDERER));
+        m_GpuName = pRenderer ? pRenderer : "";
         const char* pVersion = reinterpret_cast<const char*>(glGetString(GL_VERSION));
         const char* pGlsl = reinterpret_cast<const char*>(glGetString(GL_SHADING_LANGUAGE_VERSION));
 

@@ -704,6 +704,7 @@ add_library(QuarkCore STATIC
     src/QuarkWindow.cpp
     src/QuarkImage.cpp
     src/QuarkUtils.cpp
+    src/Renderer/QuarkGpuSelect.cpp
     src/Renderer/DefaultFont.h
 )
 

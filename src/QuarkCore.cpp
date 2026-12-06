@@ -84,6 +84,7 @@ qci::IRenderer* g_pRenderer = nullptr;
 RendererType gCurrentBackend = RendererType::Auto;
 bool gVulkanLibraryLoaded = false;
 int gRequestedMSAASamples = 1;
+int gRequestedGpuPreference = GPU_PREFERENCE_DISPLAY;
 TextureFilter g_TextureFilter = TEXTURE_FILTER_BILINEAR;
 std::array<std::array<float, SDL_GAMEPAD_AXIS_COUNT>, 16> gGamepadDeadZones{};
 
@@ -252,6 +253,7 @@ static bool InitD3D11Backend(int width, int height, const char* pTitle)
     }
 
     g_pRenderer = &gD3D11Renderer;
+    gD3D11Renderer.SetGpuPreference(gRequestedGpuPreference);
     gRenderer.Init(g_Win.m_pWindow, pixelW, pixelH);
     gRenderer.SetTargetFPS(g_Win.m_TargetFps);
     if (g_Win.m_VsyncSet)
@@ -613,6 +615,40 @@ void SetMSAASamples(int samples)
 #endif
 }
 
+void SetGpuPreference(int preference)
+{
+    gRequestedGpuPreference = (preference >= GPU_PREFERENCE_DISPLAY && preference <= GPU_PREFERENCE_LOW_POWER)
+        ? preference
+        : GPU_PREFERENCE_DISPLAY;
+#if defined(QC_ENABLE_VULKAN)
+    gVkRenderer.SetGpuPreference(gRequestedGpuPreference);
+#endif
+#if defined(QC_ENABLE_D3D11)
+    gD3D11Renderer.SetGpuPreference(gRequestedGpuPreference);
+#endif
+}
+
+const char* GetRendererGpuName()
+{
+    switch (gCurrentBackend)
+    {
+#if defined(QC_ENABLE_OPENGL)
+    case RendererType::OpenGL:
+        return gGLRenderer.GetGpuName().c_str();
+#endif
+#if defined(QC_ENABLE_VULKAN)
+    case RendererType::Vulkan:
+        return gVkRenderer.GetGpuName().c_str();
+#endif
+#if defined(QC_ENABLE_D3D11)
+    case RendererType::D3D11:
+        return gD3D11Renderer.GetGpuName().c_str();
+#endif
+    default:
+        return "";
+    }
+}
+
 void SetTextureFilterMode(TextureFilter mode)
 {
     g_TextureFilter = mode;
@@ -653,6 +689,7 @@ static bool InitVulkanBackend(int width, int height, const char* pTitle)
     }
 
     g_pRenderer = &gVkRenderer;
+    gVkRenderer.SetGpuPreference(gRequestedGpuPreference);
     gVkRenderer.SetMSAASamples(gRequestedMSAASamples);
     gRenderer.Init(g_Win.m_pWindow, pixelW, pixelH);
     g_Win.m_PendingConfigFlags = 0u;

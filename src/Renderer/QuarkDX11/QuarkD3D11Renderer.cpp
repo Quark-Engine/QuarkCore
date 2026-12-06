@@ -199,7 +199,7 @@ namespace qci
         }
         m_LastFrame = std::chrono::steady_clock::now();
 
-        m_Device.Initialize();
+        m_Device.Initialize(m_GpuPreference, pWindow);
         m_Resources.Initialize(m_Device.Get());
         m_SwapChain.Initialize(m_Device, pWindow, m_Width, m_Height);
         m_Pipeline.Initialize(m_Device.Get(), m_ShaderCompiler, m_Resources);

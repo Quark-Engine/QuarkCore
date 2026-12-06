@@ -231,6 +231,14 @@ namespace qci
             }
         }
         void SetMSAASamples(int samples);
+        void SetGpuPreference(int preference)
+        {
+            m_GpuPreference = preference;
+        }
+        const std::string& GetGpuName() const
+        {
+            return m_Device.AdapterName();
+        }
         void Set3DLightEnabled(int index, bool enabled) override;
         bool SetVSync(bool enabled) override
         {
@@ -408,6 +416,7 @@ namespace qci
         int m_Height = 0;
         int m_TargetFps = 60;
         int m_RequestedMsaaSamples = 1;
+        int m_GpuPreference = 0;
         TextureFilter m_TextureFilterMode = TEXTURE_FILTER_BILINEAR;
         bool m_Vsync = true;
         bool m_VsyncExplicitlySet = false;

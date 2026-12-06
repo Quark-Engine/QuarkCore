@@ -1,6 +1,7 @@
 #include "QuarkD3D11Device.hpp"
 
 #if defined(_WIN32)
+#include "../QuarkGpuSelect.hpp"
 #include <cstdlib>
 #include <dxgi1_6.h>
 #include <string>
@@ -44,7 +45,7 @@ namespace qci
             }
         }
 
-        std::string AdapterName(const wchar_t* pName)
+        std::string WideAdapterName(const wchar_t* pName)
         {
             if (!pName)
             {
@@ -72,7 +73,7 @@ namespace qci
         }
     } // anonymous
 
-    void D3D11Device::Initialize()
+    void D3D11Device::Initialize(int gpuPreference, SDL_Window* pWindow)
     {
         UINT flags = 0;
 #if defined(_DEBUG)
@@ -83,7 +84,8 @@ namespace qci
         }
 #endif
 
-        TraceLog(LogLevel::Info, "D3D11", "Creating Direct3D 11 device...");
+        TraceLog(LogLevel::Info, "D3D11", TextFormat("Creating Direct3D 11 device (GPU preference: %s)...",
+                                                     gpu::PreferenceName(gpuPreference)));
         TraceLog(LogLevel::Trace, "D3D11", TextFormat("Device creation flags: 0x%08X", flags));
 
         Microsoft::WRL::ComPtr<IDXGIAdapter1> preferredAdapter;
@@ -91,14 +93,39 @@ namespace qci
             Microsoft::WRL::ComPtr<IDXGIFactory1> dxgiFactory;
             if (SUCCEEDED(CreateDXGIFactory1(IID_PPV_ARGS(&dxgiFactory))))
             {
-                Microsoft::WRL::ComPtr<IDXGIFactory6> factory6;
-                if (SUCCEEDED(dxgiFactory.As(&factory6)))
+                const int preference = gpu::ClampPreference(gpuPreference);
+                if (preference == GPU_PREFERENCE_DISPLAY)
                 {
+                    const gpu::SAdapterId displayAdapter = gpu::FindDisplayAdapter(pWindow);
+                    for (UINT i = 0; displayAdapter.m_Valid; ++i)
+                    {
+                        Microsoft::WRL::ComPtr<IDXGIAdapter1> candidate;
+                        if (FAILED(dxgiFactory->EnumAdapters1(i, &candidate)))
+                        {
+                            break;
+                        }
+                        DXGI_ADAPTER_DESC1 desc{};
+                        if (SUCCEEDED(candidate->GetDesc1(&desc)) &&
+                            desc.AdapterLuid.LowPart == displayAdapter.m_Low &&
+                            desc.AdapterLuid.HighPart == displayAdapter.m_High)
+                        {
+                            preferredAdapter = candidate;
+                            break;
+                        }
+                    }
+                }
+
+                Microsoft::WRL::ComPtr<IDXGIFactory6> factory6;
+                if (!preferredAdapter && SUCCEEDED(dxgiFactory.As(&factory6)))
+                {
+                    const DXGI_GPU_PREFERENCE dxgiPreference = preference == GPU_PREFERENCE_LOW_POWER
+                        ? DXGI_GPU_PREFERENCE_MINIMUM_POWER
+                        : DXGI_GPU_PREFERENCE_HIGH_PERFORMANCE;
                     for (UINT i = 0;; ++i)
                     {
                         Microsoft::WRL::ComPtr<IDXGIAdapter1> candidate;
                         if (FAILED(factory6->EnumAdapterByGpuPreference(
-                                i, DXGI_GPU_PREFERENCE_HIGH_PERFORMANCE, IID_PPV_ARGS(&candidate))))
+                                i, dxgiPreference, IID_PPV_ARGS(&candidate))))
                         {
                             break;
                         }
@@ -189,7 +216,8 @@ namespace qci
             SUCCEEDED(dxgiDevice->GetAdapter(&adapter)) &&
             SUCCEEDED(adapter->GetDesc(&adapterDescription)))
         {
-            const std::string adapterName = AdapterName(adapterDescription.Description);
+            const std::string adapterName = WideAdapterName(adapterDescription.Description);
+            m_AdapterName = adapterName;
             TraceLog(LogLevel::Info,
                      "D3D11",
                      TextFormat("GPU: %s (%s, Vendor ID: 0x%04X, Device ID: 0x%04X)",

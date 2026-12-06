@@ -53,6 +53,7 @@
 #include <glad/glad.h>
 #include <array>
 #include <cstdint>
+#include <string>
 #include <unordered_map>
 #include <vector>
 
@@ -218,6 +219,10 @@ namespace qci
 
         void SetTargetFPS(int fps) override;
         bool SetVSync(bool enabled) override;
+        const std::string& GetGpuName() const
+        {
+            return m_GpuName;
+        }
 
         float GetFrameTime() const override
         {
@@ -291,6 +296,7 @@ namespace qci
         int m_Width = 0;
         int m_Height = 0;
         int m_TargetFps = 60;
+        std::string m_GpuName;
         bool m_Vsync = true;
         bool m_VsyncExplicitlySet = false;
         float m_FrameTime = 0.f;

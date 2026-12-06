@@ -1,5 +1,6 @@
 #include "QuarkVkRenderer.hpp"
 #include "../../QuarkInternal.hpp"
+#include "../QuarkGpuSelect.hpp"
 
 #include <SDL3/SDL_timer.h>
 #include <SDL3/SDL_vulkan.h>
@@ -786,6 +787,8 @@ namespace qci
 
         TraceLog(LogLevel::Info, "VULKAN", TextFormat("Found %u physical device(s) with Vulkan support:", deviceCount));
 
+        const gpu::SAdapterId displayAdapter = gpu::FindDisplayAdapter(m_pWindow);
+        TraceLog(LogLevel::Info, "VULKAN", TextFormat("GPU preference: %s", gpu::PreferenceName(m_GpuPreference)));
         uint64_t bestScore = 0;
         for (uint32_t i = 0; i < deviceCount; ++i)
         {
@@ -822,16 +825,38 @@ namespace qci
 
             if (suitable)
             {
+                const int preference = gpu::ClampPreference(m_GpuPreference);
+                const bool preferIntegrated = preference == GPU_PREFERENCE_LOW_POWER;
                 uint64_t score = 1;
                 if (props.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU)
                 {
-                    score += 1000000ull;
+                    score += preferIntegrated ? 10000ull : 1000000ull;
                 }
                 else if (props.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU)
                 {
-                    score += 10000ull;
+                    score += preferIntegrated ? 1000000ull : 10000ull;
                 }
                 score += vramBytes / (64ull * 1024ull * 1024ull);
+                if (preference == GPU_PREFERENCE_DISPLAY && displayAdapter.m_Valid)
+                {
+                    VkPhysicalDeviceIDProperties idProps{};
+                    idProps.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ID_PROPERTIES;
+                    VkPhysicalDeviceProperties2 props2{};
+                    props2.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2;
+                    props2.pNext = &idProps;
+                    vkGetPhysicalDeviceProperties2(device, &props2);
+                    if (idProps.deviceLUIDValid == VK_TRUE)
+                    {
+                        std::uint32_t luidLow = 0;
+                        std::int32_t luidHigh = 0;
+                        std::memcpy(&luidLow, idProps.deviceLUID, sizeof(luidLow));
+                        std::memcpy(&luidHigh, idProps.deviceLUID + sizeof(luidLow), sizeof(luidHigh));
+                        if (luidLow == displayAdapter.m_Low && luidHigh == displayAdapter.m_High)
+                        {
+                            score += 1000000000ull;
+                        }
+                    }
+                }
                 if (m_PhysicalDevice == VK_NULL_HANDLE || score > bestScore)
                 {
                     m_PhysicalDevice = device;
@@ -848,6 +873,7 @@ namespace qci
 
         VkPhysicalDeviceProperties props;
         vkGetPhysicalDeviceProperties(m_PhysicalDevice, &props);
+        m_GpuName = props.deviceName;
         TraceLog(LogLevel::Info, "VULKAN", TextFormat("Selected physical device: %s (%s, Vendor: %s)", props.deviceName, GetVulkanDeviceTypeString(props.deviceType), GetVulkanVendorName(props.vendorID)));
 
         const VkPhysicalDeviceLimits& lim = props.limits;

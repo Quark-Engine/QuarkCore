@@ -659,6 +659,30 @@ QCAPI void MemFree(void* pPtr);
  * @param samples Requested sample count.
  */
 QCAPI void SetMSAASamples(int samples);
+
+/**
+ * @brief Which GPU the Vulkan and Direct3D 11 backends render on.
+ */
+enum GpuPreference
+{
+    GPU_PREFERENCE_DISPLAY = 0,          ///< The GPU driving the window's monitor (no cross-adapter copy on hybrid laptops).
+    GPU_PREFERENCE_HIGH_PERFORMANCE = 1, ///< The most powerful GPU (usually discrete).
+    GPU_PREFERENCE_LOW_POWER = 2         ///< The most power-efficient GPU (usually integrated).
+};
+
+/**
+ * @brief Set which GPU the Vulkan and Direct3D 11 backends use. Call before InitWindow.
+ *
+ * OpenGL ignores this: the driver chooses its GPU.
+ *
+ * @param preference One of GpuPreference.
+ */
+QCAPI void SetGpuPreference(int preference);
+
+/**
+ * @brief Get the name of the GPU the active renderer is using, or an empty string before InitWindow.
+ */
+QCAPI const char* GetRendererGpuName();
 /**
  * @brief Set the default texture filtering mode.
  * @param mode Texture filtering mode.
