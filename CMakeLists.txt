@@ -930,14 +930,14 @@ function(qc_configure_backend_target TARGET_NAME BACKEND_NAME)
         )
         target_compile_definitions(${TARGET_NAME} PRIVATE QC_ENABLE_D3D11)
         target_compile_definitions(${TARGET_NAME} INTERFACE QC_ENABLE_D3D11)
-        target_link_libraries(${TARGET_NAME} PUBLIC
-            SDL3::SDL3
-            MinGW::d3d11
-            MinGW::dxgi
-            MinGW::d3dcompiler
-            MinGW::dxguid
-            OpenAL::OpenAL
-        )
+        target_link_libraries(${TARGET_NAME} PUBLIC SDL3::SDL3 OpenAL::OpenAL)
+        if(MINGW)
+            target_link_libraries(${TARGET_NAME} PUBLIC
+                MinGW::d3d11 MinGW::dxgi MinGW::d3dcompiler MinGW::dxguid)
+        else()
+            target_link_libraries(${TARGET_NAME} PUBLIC
+                d3d11 dxgi d3dcompiler dxguid)
+        endif()
     else()
         message(FATAL_ERROR "Unknown QuarkCore backend: ${BACKEND_NAME}")
     endif()
@@ -1033,8 +1033,13 @@ target_compile_definitions(QuarkCore-Combined INTERFACE QC_ENABLE_OPENGL QC_ENAB
 if(WIN32)
     target_compile_definitions(QuarkCore-Combined PRIVATE QC_ENABLE_D3D11)
     target_compile_definitions(QuarkCore-Combined INTERFACE QC_ENABLE_D3D11)
-    target_link_libraries(QuarkCore-Combined PUBLIC
-        MinGW::d3d11 MinGW::dxgi MinGW::d3dcompiler MinGW::dxguid)
+    if(MINGW)
+        target_link_libraries(QuarkCore-Combined PUBLIC
+            MinGW::d3d11 MinGW::dxgi MinGW::d3dcompiler MinGW::dxguid)
+    else()
+        target_link_libraries(QuarkCore-Combined PUBLIC
+            d3d11 dxgi d3dcompiler dxguid)
+    endif()
 endif()
 set_target_properties(QuarkCore-OpenGL PROPERTIES OUTPUT_NAME QuarkCore-OpenGL)
 
