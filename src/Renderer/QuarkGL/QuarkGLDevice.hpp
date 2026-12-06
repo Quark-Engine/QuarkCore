@@ -2,6 +2,7 @@
 #define __QUARK_GL_DEVICE__
 
 #include "../QuarkIRenderer.hpp"
+#include "../QuarkFramePacer.hpp"
 
 #include <SDL3/SDL.h>
 #include <array>
@@ -80,6 +81,7 @@ namespace qci
         bool m_Drawing = false;
         bool m_ShouldClose = false;
         std::uint64_t m_LastFrameCounter = 0;
+        CFramePacer m_FramePacer;
     };
 } // qci
 

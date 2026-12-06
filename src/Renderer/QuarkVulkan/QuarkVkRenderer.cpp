@@ -212,6 +212,7 @@ namespace qci
 
     void QuarkVkRenderer::Shutdown()
     {
+        m_FramePacer.Unload();
         if (m_Instance == VK_NULL_HANDLE)
         {
             return;
@@ -491,23 +492,9 @@ namespace qci
         }
 
         const std::uint64_t freq = SDL_GetPerformanceFrequency();
-        if (m_TargetFps > 0 && !m_Vsync)
+        if (!m_Vsync)
         {
-            const std::uint64_t targetTicks = freq / static_cast<std::uint64_t>(m_TargetFps);
-            while (true)
-            {
-                const std::uint64_t now = SDL_GetPerformanceCounter();
-                const std::uint64_t elapsed = now - m_LastFrameCounter;
-                if (elapsed >= targetTicks)
-                {
-                    break;
-                }
-                const std::uint64_t remaining = targetTicks - elapsed;
-                if (remaining > freq / 500)
-                {
-                    SDL_Delay(1);
-                }
-            }
+            m_FramePacer.WaitForNextFrame(m_LastFrameCounter, m_TargetFps);
         }
 
         VkResult presentResult = m_VkFrameManager.Present(m_VkSwapChain.Get(), m_CurrentFrame, m_ImageIndex, m_PresentQueue);

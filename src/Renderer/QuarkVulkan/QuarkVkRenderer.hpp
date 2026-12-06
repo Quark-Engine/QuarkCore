@@ -41,6 +41,7 @@
 
 #include "../QuarkIRenderer.hpp"
 #include "../QuarkFont.hpp"
+#include "../QuarkFramePacer.hpp"
 #include "../QuarkRenderThreadPool.hpp"
 #include "QuarkCore/QuarkCore.hpp"
 #include "QuarkVkCommandContext.hpp"
@@ -606,6 +607,7 @@ namespace qci
         bool m_VsyncExplicitlySet = false;
         float m_FrameTime = 0.f;
         uint64_t m_LastFrameCounter = 0;
+        CFramePacer m_FramePacer;
         bool m_Drawing = false;
         bool m_ShouldClose = false;
         bool m_FramebufferResized = false;

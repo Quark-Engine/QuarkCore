@@ -84,7 +84,7 @@ qci::IRenderer* g_pRenderer = nullptr;
 RendererType gCurrentBackend = RendererType::Auto;
 bool gVulkanLibraryLoaded = false;
 int gRequestedMSAASamples = 1;
-int gRequestedGpuPreference = GPU_PREFERENCE_DISPLAY;
+int g_RequestedGpuPreference = GPU_PREFERENCE_DISPLAY;
 TextureFilter g_TextureFilter = TEXTURE_FILTER_BILINEAR;
 std::array<std::array<float, SDL_GAMEPAD_AXIS_COUNT>, 16> gGamepadDeadZones{};
 
@@ -253,7 +253,7 @@ static bool InitD3D11Backend(int width, int height, const char* pTitle)
     }
 
     g_pRenderer = &gD3D11Renderer;
-    gD3D11Renderer.SetGpuPreference(gRequestedGpuPreference);
+    gD3D11Renderer.SetGpuPreference(g_RequestedGpuPreference);
     gRenderer.Init(g_Win.m_pWindow, pixelW, pixelH);
     gRenderer.SetTargetFPS(g_Win.m_TargetFps);
     if (g_Win.m_VsyncSet)
@@ -617,14 +617,14 @@ void SetMSAASamples(int samples)
 
 void SetGpuPreference(int preference)
 {
-    gRequestedGpuPreference = (preference >= GPU_PREFERENCE_DISPLAY && preference <= GPU_PREFERENCE_LOW_POWER)
+    g_RequestedGpuPreference = (preference >= GPU_PREFERENCE_DISPLAY && preference <= GPU_PREFERENCE_LOW_POWER)
         ? preference
         : GPU_PREFERENCE_DISPLAY;
 #if defined(QC_ENABLE_VULKAN)
-    gVkRenderer.SetGpuPreference(gRequestedGpuPreference);
+    gVkRenderer.SetGpuPreference(g_RequestedGpuPreference);
 #endif
 #if defined(QC_ENABLE_D3D11)
-    gD3D11Renderer.SetGpuPreference(gRequestedGpuPreference);
+    gD3D11Renderer.SetGpuPreference(g_RequestedGpuPreference);
 #endif
 }
 
@@ -689,7 +689,7 @@ static bool InitVulkanBackend(int width, int height, const char* pTitle)
     }
 
     g_pRenderer = &gVkRenderer;
-    gVkRenderer.SetGpuPreference(gRequestedGpuPreference);
+    gVkRenderer.SetGpuPreference(g_RequestedGpuPreference);
     gVkRenderer.SetMSAASamples(gRequestedMSAASamples);
     gRenderer.Init(g_Win.m_pWindow, pixelW, pixelH);
     g_Win.m_PendingConfigFlags = 0u;

@@ -490,7 +490,6 @@ namespace qci
         glBindVertexArray(m_Vao);
         glBindBuffer(GL_ARRAY_BUFFER, m_Vbo);
         glBufferData(GL_ARRAY_BUFFER, MAX_BATCH_VERTICES * sizeof(BatchVertex), nullptr, GL_DYNAMIC_DRAW);
-        // layout: vec2 pos, vec2 uv, vec4 color
         glEnableVertexAttribArray(0);
         glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, sizeof(BatchVertex), reinterpret_cast<void*>(offsetof(BatchVertex, m_X)));
         glEnableVertexAttribArray(1);
@@ -848,7 +847,6 @@ namespace qci
 
         if (np.layout == NPATCH_THREE_PATCH_HORIZONTAL)
         {
-            // 1x3: left, center (stretch), right
             patch(np.source.x, np.source.y, dLeft, np.source.height, 0.f, 0.f, dLeft, dst.height);
             patch(sLeft, np.source.y, np.source.width - dLeft - dRight, np.source.height,
                   dLeft, 0.f, dMiddleW, dst.height);
@@ -858,7 +856,6 @@ namespace qci
 
         if (np.layout == NPATCH_THREE_PATCH_VERTICAL)
         {
-            // 3x1: top, center (stretch), bottom
             patch(np.source.x, np.source.y, np.source.width, dTop, 0.f, 0.f, dst.width, dTop);
             patch(np.source.x, sTop, np.source.width, np.source.height - dTop - dBottom,
                   0.f, dTop, dst.width, dMiddleH);
@@ -866,7 +863,6 @@ namespace qci
             return;
         }
 
-        // NPATCH_NINE_PATCH (3x3)
         patch(np.source.x, np.source.y, dLeft, dTop, 0.f, 0.f, dLeft, dTop);
         patch(sRight, np.source.y, dRight, dTop, dLeft + dMiddleW, 0.f, dRight, dTop);
         patch(np.source.x, sBottom, dLeft, dBottom, 0.f, dTop + dMiddleH, dLeft, dBottom);

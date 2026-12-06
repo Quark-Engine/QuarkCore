@@ -83,6 +83,11 @@ namespace qci
         };
 
         UINT Append3DInstances(const InstanceTransform* pInstances, UINT count);
+        UINT Free3DInstanceSlots() const;
+        static constexpr UINT Max3DInstances()
+        {
+            return MAX_3D_INSTANCES;
+        }
         void SubmitQueued3DStaticMesh(ID3D11Buffer* pStaticVertexBuffer,
                                       ID3D11Buffer* pStaticIndexBuffer,
                                       UINT vertexCount, UINT indexCount, bool indexed,

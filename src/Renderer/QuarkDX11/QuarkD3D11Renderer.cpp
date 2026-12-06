@@ -179,7 +179,7 @@ namespace qci
             commands.DrawTriangle(points[0], points[1], points[2], color, screenWidth, screenHeight);
             commands.DrawTriangle(points[0], points[2], points[3], color, screenWidth, screenHeight);
         }
-    } // namespace
+    } // anonymous
 
     QuarkD3D11Renderer::~QuarkD3D11Renderer()
 
@@ -229,6 +229,7 @@ namespace qci
 
     void QuarkD3D11Renderer::Shutdown()
     {
+        m_FramePacer.Unload();
         if (m_pWindow == nullptr)
             return;
 
@@ -531,24 +532,9 @@ namespace qci
             ResizeSwapChain();
         }
 
-        const std::uint64_t freq = SDL_GetPerformanceFrequency();
-        if (m_TargetFps > 0 && !vsync)
+        if (!vsync)
         {
-            const std::uint64_t targetTicks = freq / static_cast<std::uint64_t>(m_TargetFps);
-            while (true)
-            {
-                const std::uint64_t now = SDL_GetPerformanceCounter();
-                const std::uint64_t elapsed = now - m_LastFrameCounter;
-                if (elapsed >= targetTicks)
-                {
-                    break;
-                }
-                const std::uint64_t remaining = targetTicks - elapsed;
-                if (remaining > freq / 500)
-                {
-                    SDL_Delay(1);
-                }
-            }
+            m_FramePacer.WaitForNextFrame(m_LastFrameCounter, m_TargetFps);
         }
 
         m_LastFrameCounter = SDL_GetPerformanceCounter();
@@ -823,7 +809,7 @@ namespace qci
             }
             return value.normalized();
         }
-    } // namespace
+    } // anonymous
 
     void QuarkD3D11Renderer::DrawTris3D(const Vec3* pPositions, const Vec3* pNormals, size_t vertexCount,
                                         const Mat4& mvp, Color color)
@@ -1339,7 +1325,7 @@ namespace qci
 
             return path.substr(0, slash + 1);
         }
-    } // namespace
+    } // anonymous
 
     static void ensure_mesh_tangents(Mesh& mesh, bool forceRecompute = false);
 
@@ -2704,9 +2690,23 @@ namespace qci
 
         const bool canGpuInstance =
             (instances > 1 && program.m_LocUseInstancing >= 0 && program.m_LocInstanceBase >= 0);
+        const int maxGpuInstances = static_cast<int>(D3D11CommandContext::Max3DInstances());
+        if (canGpuInstance && instances > maxGpuInstances)
+        {
+            for (int first = 0; first < instances; first += maxGpuInstances)
+            {
+                const int count = std::min(maxGpuInstances, instances - first);
+                DrawMeshInstancedWithShader(mesh, material, pTransforms + first, count, program);
+            }
+            return;
+        }
         UINT gpuInstanceStart = 0xFFFFFFFFu;
         if (canGpuInstance)
         {
+            if (m_Commands.Free3DInstanceSlots() < static_cast<UINT>(instances))
+            {
+                m_Commands.Flush3DBatch();
+            }
             const Mat4 viewProj = m_ProjectionMatrix * m_ViewMatrix;
             m_vGpuInstancesScratch.resize(static_cast<size_t>(instances));
             for (int i = 0; i < instances; ++i)
@@ -2890,7 +2890,7 @@ namespace qci
             p += seq;
             return cp;
         }
-    } // namespace
+    } // anonymous
 
     bool QuarkD3D11Renderer::LoadFontData(const char* pFilePath, const unsigned char* pFileData, int dataSize,
                                           int fontSize, const int* pCodepoints, int codepointCount, FontData& fontData)
@@ -4750,5 +4750,5 @@ namespace qci
                                                static_cast<int>(region.x), static_cast<int>(region.y),
                                                static_cast<int>(region.width), static_cast<int>(region.height));
     }
-} // namespace qci
+} // qci
 #endif

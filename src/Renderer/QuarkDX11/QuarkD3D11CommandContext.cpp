@@ -399,6 +399,15 @@ namespace qci
         return startIndex;
     }
 
+    UINT D3D11CommandContext::Free3DInstanceSlots() const
+    {
+        if (!m_InstanceBuffer || !m_InstanceSRV || m_vQueued3DInstances.size() >= MAX_3D_INSTANCES)
+        {
+            return 0;
+        }
+        return static_cast<UINT>(MAX_3D_INSTANCES - m_vQueued3DInstances.size());
+    }
+
     void D3D11CommandContext::SubmitQueued3DStaticMesh(ID3D11Buffer* pStaticVertexBuffer,
                                                        ID3D11Buffer* pStaticIndexBuffer,
                                                        UINT vertexCount, UINT indexCount, bool indexed,

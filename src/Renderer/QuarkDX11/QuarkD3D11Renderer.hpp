@@ -50,6 +50,7 @@
 #include "QuarkD3D11Resources.hpp"
 #include "QuarkD3D11ShaderCompiler.hpp"
 #include "QuarkD3D11SwapChain.hpp"
+#include "../QuarkFramePacer.hpp"
 #include <array>
 #include <chrono>
 #include <vector>
@@ -421,6 +422,7 @@ namespace qci
         bool m_Vsync = true;
         bool m_VsyncExplicitlySet = false;
         std::uint64_t m_LastFrameCounter = 0;
+        CFramePacer m_FramePacer;
         bool m_ShouldClose = false;
         bool m_WindowResized = false;
         float m_FrameTime = 0.0f;

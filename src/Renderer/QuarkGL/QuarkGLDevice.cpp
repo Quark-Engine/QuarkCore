@@ -45,6 +45,7 @@ namespace qci
 
     void QuarkGLDevice::Shutdown()
     {
+        m_FramePacer.Unload();
         if (m_Context)
         {
             SDL_GL_DestroyContext(m_Context);
@@ -75,24 +76,7 @@ namespace qci
         SDL_GL_SwapWindow(m_pWindow);
 
         const std::uint64_t freq = SDL_GetPerformanceFrequency();
-        if (m_TargetFps > 0)
-        {
-            const std::uint64_t targetTicks = freq / static_cast<std::uint64_t>(m_TargetFps);
-            while (true)
-            {
-                const std::uint64_t now = SDL_GetPerformanceCounter();
-                const std::uint64_t elapsed = now - m_LastFrameCounter;
-                if (elapsed >= targetTicks)
-                {
-                    break;
-                }
-                const std::uint64_t remaining = targetTicks - elapsed;
-                if (remaining > freq / 500)
-                {
-                    SDL_Delay(1);
-                }
-            }
-        }
+        m_FramePacer.WaitForNextFrame(m_LastFrameCounter, m_TargetFps);
 
         const std::uint64_t frameEnd = SDL_GetPerformanceCounter();
         m_FrameTime = static_cast<float>(frameEnd - m_LastFrameCounter) / static_cast<float>(freq);
