@@ -730,6 +730,23 @@ target_include_directories(QuarkCore PUBLIC
 
 target_compile_definitions(QuarkCore PRIVATE QUARKCORE_BUILD_DLL NOMINMAX)
 
+if(MINGW)
+    target_precompile_headers(QuarkCore PRIVATE
+        <algorithm>
+        <array>
+        <cmath>
+        <cstdint>
+        <filesystem>
+        <functional>
+        <memory>
+        <string>
+        <unordered_map>
+        <unordered_set>
+        <vector>
+        <QuarkCore/QuarkCore.hpp>
+    )
+endif()
+
 find_package(Threads REQUIRED)
 
 if(WIN32)
@@ -948,6 +965,23 @@ function(qc_configure_backend_target TARGET_NAME BACKEND_NAME)
     target_compile_definitions(${TARGET_NAME} PRIVATE QUARKCORE_BUILD_DLL NOMINMAX)
     set_target_properties(${TARGET_NAME} PROPERTIES UNITY_BUILD OFF)
 
+    if(MINGW)
+        target_precompile_headers(${TARGET_NAME} PRIVATE
+            <algorithm>
+            <array>
+            <cmath>
+            <cstdint>
+            <filesystem>
+            <functional>
+            <memory>
+            <string>
+            <unordered_map>
+            <unordered_set>
+            <vector>
+            <QuarkCore/QuarkCore.hpp>
+        )
+    endif()
+
     if(WIN32 AND BACKEND_NAME STREQUAL "OPENGL")
         set_target_properties(${TARGET_NAME} PROPERTIES OUTPUT_NAME QuarkCore)
     elseif(WIN32 AND BACKEND_NAME STREQUAL "D3D11")
@@ -994,6 +1028,26 @@ add_library(QuarkCore-Combined STATIC
     src/Renderer/QuarkVulkan/QuarkVkFont.cpp
     src/Renderer/QuarkVulkan/QuarkVkGpuAllocator.cpp
 )
+if(MINGW)
+    set_source_files_properties(
+        src/Renderer/QuarkVulkan/QuarkVkShaderCompiler.cpp
+        PROPERTIES SKIP_PRECOMPILE_HEADERS ON
+    )
+    target_precompile_headers(QuarkCore-Combined PRIVATE
+        <algorithm>
+        <array>
+        <cmath>
+        <cstdint>
+        <filesystem>
+        <functional>
+        <memory>
+        <string>
+        <unordered_map>
+        <unordered_set>
+        <vector>
+        <QuarkCore/QuarkCore.hpp>
+    )
+endif()
 if(WIN32)
     target_sources(QuarkCore-Combined PRIVATE
         src/Renderer/QuarkDX11/QuarkD3D11Renderer.cpp
