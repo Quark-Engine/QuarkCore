@@ -1366,6 +1366,12 @@ namespace qci
                 program.m_Pipeline = m_VkPipeline.Create2DPipeline(m_VkRenderPass.Get(),
                                                                  program.m_VertexModule,
                                                                  program.m_FragmentModule);
+                if (m_VkRenderTarget.RenderPass() != VK_NULL_HANDLE)
+                {
+                    program.m_PipelineOffscreen = m_VkPipeline.Create2DPipeline(m_VkRenderTarget.RenderPass(),
+                                                                                program.m_VertexModule,
+                                                                                program.m_FragmentModule);
+                }
             }
             else
             {

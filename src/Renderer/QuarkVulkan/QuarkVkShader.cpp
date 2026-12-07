@@ -540,7 +540,7 @@ namespace qci
             pLightData[8] = pF[0];
             pLightData[9] = pF[1];
             pLightData[10] = pF[2];
-            pLightData[11] = 1.0f;
+            pLightData[11] = bytes >= sizeof(float) * 4 ? pF[3] : 1.0f;
             m_ViewPos = Vec3{pF[0], pF[1], pF[2]};
             return;
         }
