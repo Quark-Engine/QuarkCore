@@ -26,6 +26,7 @@ namespace qci
             return m_VertexBuffer3D.Get();
         }
         ITexture CreateTexture(ID3D11Device* pDevice, const uint8_t* pPixels, int width, int height);
+        ITexture CreateMipmappedTexture(ID3D11Device* pDevice, const uint8_t* pPixels, int width, int height);
         ITexture CreateCubemap(ID3D11Device* pDevice, const uint8_t* pRgbaFaces, int faceSize);
         IRenderTexture CreateRenderTexture(ID3D11Device* pDevice, int width, int height);
         bool UpdateTexture(ID3D11DeviceContext* pContext, uint32_t id, const uint8_t* pPixels,

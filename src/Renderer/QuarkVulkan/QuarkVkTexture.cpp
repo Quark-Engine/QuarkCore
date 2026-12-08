@@ -287,16 +287,19 @@ namespace qci
             return ITexture{};
         }
 
-        const uint32_t textureId = m_VkResources.CreateTextureFromRGBA(img.m_vPixels.data(),
-                                                                       static_cast<uint32_t>(img.m_Width),
-                                                                       static_cast<uint32_t>(img.m_Height));
+        uint32_t mipLevels = 1;
+        const uint32_t textureId = m_VkResources.CreateMipmappedTextureFromRGBA(img.m_vPixels.data(),
+                                                                                static_cast<uint32_t>(img.m_Width),
+                                                                                static_cast<uint32_t>(img.m_Height),
+                                                                                mipLevels);
         if (textureId == 0)
         {
             TraceLog(LogLevel::Error, "TEXTURE", TextFormat("[Vulkan] Failed to upload texture to GPU: %s", pFilePath ? pFilePath : "<null>"));
             return ITexture{};
         }
 
-        const ITexture texture{textureId, img.m_Width, img.m_Height, 1, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8, true};
+        const ITexture texture{textureId, img.m_Width, img.m_Height, static_cast<int>(mipLevels),
+                               PIXELFORMAT_UNCOMPRESSED_R8G8B8A8, true};
         m_TextureCache.emplace(cacheKey, VkCachedTexture{texture, 1});
         m_TextureCacheKeys.emplace(textureId, cacheKey);
 

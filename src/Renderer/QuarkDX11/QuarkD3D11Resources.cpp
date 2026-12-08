@@ -1,4 +1,5 @@
 #include "QuarkD3D11Resources.hpp"
+#include "../QuarkMipChain.hpp"
 
 #include <cstring>
 #include <limits>
@@ -97,6 +98,50 @@ namespace qci
                              "ID3D11Device::CreateShaderResourceView");
 
         result = {m_NextTextureId++, width, height, 1, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8, true};
+        m_Textures.emplace(result.m_Id, std::move(resource));
+        return result;
+    }
+
+    ITexture D3D11Resources::CreateMipmappedTexture(ID3D11Device* pDevice, const uint8_t* pPixels,
+                                                    int width, int height)
+    {
+        ITexture result{};
+        if (!pDevice || !pPixels || width <= 0 || height <= 0)
+        {
+            return result;
+        }
+
+        const std::vector<SMipLevel> vMipChain = BuildMipChain(pPixels, width, height);
+        const UINT mipLevels = static_cast<UINT>(vMipChain.size()) + 1u;
+
+        D3D11_TEXTURE2D_DESC description{};
+        description.Width = static_cast<UINT>(width);
+        description.Height = static_cast<UINT>(height);
+        description.MipLevels = mipLevels;
+        description.ArraySize = 1;
+        description.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+        description.SampleDesc.Count = 1;
+        description.Usage = D3D11_USAGE_IMMUTABLE;
+        description.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+
+        std::vector<D3D11_SUBRESOURCE_DATA> vInitialData(mipLevels);
+        vInitialData[0].pSysMem = pPixels;
+        vInitialData[0].SysMemPitch = static_cast<UINT>(width * 4);
+        for (size_t level = 0; level < vMipChain.size(); ++level)
+        {
+            vInitialData[level + 1].pSysMem = vMipChain[level].m_vPixels.data();
+            vInitialData[level + 1].SysMemPitch = static_cast<UINT>(vMipChain[level].m_Width * 4);
+        }
+
+        TextureResource resource;
+        d3d11::ThrowIfFailed(pDevice->CreateTexture2D(&description, vInitialData.data(), &resource.m_Texture),
+                             "ID3D11Device::CreateTexture2D");
+        d3d11::ThrowIfFailed(pDevice->CreateShaderResourceView(resource.m_Texture.Get(), nullptr,
+                                                               &resource.m_ShaderResource),
+                             "ID3D11Device::CreateShaderResourceView");
+
+        result = {m_NextTextureId++, width, height, static_cast<int>(mipLevels),
+                  PIXELFORMAT_UNCOMPRESSED_R8G8B8A8, true};
         m_Textures.emplace(result.m_Id, std::move(resource));
         return result;
     }

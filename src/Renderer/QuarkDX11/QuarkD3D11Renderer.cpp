@@ -2174,6 +2174,7 @@ namespace qci
         {
             const Mat4 normalMatrix = TransposeMat4(finalTransform.inverted());
             const Mat4 mvp = m_ProjectionMatrix * (m_ViewMatrix * finalTransform);
+            StoreRenderTargetHeight(program);
 
             if (program.m_LocModel >= 0)
             {
@@ -2210,6 +2211,10 @@ namespace qci
             if (program.m_LocColor >= 0)
             {
                 StoreUniformValue(program, program.m_LocColor, 0, diffuseColor, sizeof(float) * 4, 1);
+            }
+            if (program.m_LocUvParams >= 0)
+            {
+                StoreUniformValue(program, program.m_LocUvParams, 0, material.params, sizeof(float) * 4, 1);
             }
         }
 
@@ -2687,6 +2692,10 @@ namespace qci
         {
             StoreUniformValue(program, program.m_LocColor, 0, diffuseColor, sizeof(float) * 4, 1);
         }
+        if (program.m_LocUvParams >= 0)
+        {
+            StoreUniformValue(program, program.m_LocUvParams, 0, material.params, sizeof(float) * 4, 1);
+        }
 
         const bool canGpuInstance =
             (instances > 1 && program.m_LocUseInstancing >= 0 && program.m_LocInstanceBase >= 0);
@@ -2792,6 +2801,7 @@ namespace qci
         m_vInstancedConstantsScratch.reserve(static_cast<size_t>(singleConstantBytes) * static_cast<size_t>(instances));
 
         const Mat4 viewProj = m_ProjectionMatrix * m_ViewMatrix;
+        StoreRenderTargetHeight(program);
 
         for (int i = 0; i < instances; ++i)
         {
@@ -3443,7 +3453,8 @@ namespace qci
             return texture;
         }
 
-        texture = m_Resources.CreateTexture(m_Device.Get(), image.m_vPixels.data(), image.m_Width, image.m_Height);
+        texture = m_Resources.CreateMipmappedTexture(m_Device.Get(), image.m_vPixels.data(), image.m_Width,
+                                                     image.m_Height);
 
         if (texture.IsValid())
         {
@@ -4095,6 +4106,8 @@ namespace qci
         program.m_LocColor = findFirstUniform({"uColor", "colDiffuse", "COLOR_DIFFUSE"});
         program.m_LocUseInstancing = findFirstUniform({"useInstancing"});
         program.m_LocInstanceBase = findFirstUniform({"instanceBase"});
+        program.m_LocUvParams = findFirstUniform({"uvParams"});
+        program.m_LocRenderTargetHeight = findFirstUniform({"renderTargetHeight"});
 
         if (totalConstantSize > 0)
         {
@@ -4599,6 +4612,16 @@ namespace qci
         {
             m_Commands.SetShaderOverride(BuildShaderOverride(shader.id));
         }
+    }
+
+    void QuarkD3D11Renderer::StoreRenderTargetHeight(ShaderProgramData& program)
+    {
+        if (program.m_LocRenderTargetHeight < 0)
+        {
+            return;
+        }
+        const float height = static_cast<float>(m_Commands.ActiveHeight() > 0 ? m_Commands.ActiveHeight() : m_Height);
+        StoreUniformValue(program, program.m_LocRenderTargetHeight, 0, &height, sizeof(float), 1);
     }
 
     void QuarkD3D11Renderer::SetShaderValue(const Shader& shader, int locIndex, const void* pValue, int uniformType)

@@ -353,6 +353,8 @@ namespace qci
             int m_LocColor = -1;
             int m_LocUseInstancing = -1;
             int m_LocInstanceBase = -1;
+            int m_LocUvParams = -1;
+            int m_LocRenderTargetHeight = -1;
         };
 
         struct CachedTexture
@@ -368,6 +370,7 @@ namespace qci
         void RegisterShaderTexture(ShaderProgramData& program, int locIndex, uint32_t textureId);
         void UploadConstantBuffer(ShaderProgramData& program);
         void EnsureConstantCapacity(ShaderProgramData& program, size_t byteCount);
+        void StoreRenderTargetHeight(ShaderProgramData& program);
         void StoreUniformValue(ShaderProgramData& program, int locIndex, int uniformType,
                                const void* pValue, size_t elementBytes, int count);
         ShaderProgramData* GetShaderProgram(uint32_t shaderId);

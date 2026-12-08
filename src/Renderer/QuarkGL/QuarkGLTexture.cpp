@@ -1,4 +1,5 @@
 #include "QuarkGLTexture.hpp"
+#include "../QuarkMipChain.hpp"
 #include "../../QuarkInternal.hpp"
 
 #include <filesystem>
@@ -24,6 +25,47 @@ namespace qci
         glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, pPixels);
         glBindTexture(GL_TEXTURE_2D, 0);
         return id;
+    }
+
+    GLuint QuarkGLTexture::CreateMipmappedTextureFromRgba(const uint8_t* pPixels, int width, int height,
+                                                          int& outMipLevels)
+    {
+        const std::vector<SMipLevel> vMipChain = BuildMipChain(pPixels, width, height);
+        outMipLevels = static_cast<int>(vMipChain.size()) + 1;
+
+        GLuint id = 0;
+        glGenTextures(1, &id);
+        glBindTexture(GL_TEXTURE_2D, id);
+
+        const bool point = g_TextureFilter == TEXTURE_FILTER_POINT;
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, point ? GL_NEAREST_MIPMAP_NEAREST : GL_LINEAR_MIPMAP_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, point ? GL_NEAREST : GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_BASE_LEVEL, 0);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, outMipLevels - 1);
+
+        glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, pPixels);
+        for (size_t level = 0; level < vMipChain.size(); ++level)
+        {
+            const SMipLevel& mip = vMipChain[level];
+            glTexImage2D(GL_TEXTURE_2D, static_cast<GLint>(level + 1), GL_RGBA8, mip.m_Width, mip.m_Height, 0,
+                         GL_RGBA, GL_UNSIGNED_BYTE, mip.m_vPixels.data());
+        }
+        glBindTexture(GL_TEXTURE_2D, 0);
+        return id;
+    }
+
+    GLint QuarkGLTexture::MinFilterForBoundTexture(bool point)
+    {
+        GLint mipWidth = 0;
+        glGetTexLevelParameteriv(GL_TEXTURE_2D, 1, GL_TEXTURE_WIDTH, &mipWidth);
+        if (mipWidth > 0)
+        {
+            return point ? GL_NEAREST_MIPMAP_NEAREST : GL_LINEAR_MIPMAP_LINEAR;
+        }
+        return point ? GL_NEAREST : GL_LINEAR;
     }
 
     void QuarkGLTexture::FlipRowsRgba(void* pPixels, int width, int height)
@@ -68,10 +110,11 @@ namespace qci
         const bool loaded = LoadImageFile(pPath, img, 4);
         if (loaded)
         {
-            texture.m_Id = CreateTextureFromRgba(img.m_vPixels.data(), img.m_Width, img.m_Height);
+            int mipLevels = 1;
+            texture.m_Id = CreateMipmappedTextureFromRgba(img.m_vPixels.data(), img.m_Width, img.m_Height, mipLevels);
             texture.m_Width = img.m_Width;
             texture.m_Height = img.m_Height;
-            texture.m_Mipmaps = 1;
+            texture.m_Mipmaps = mipLevels;
             texture.m_Format = PIXELFORMAT_UNCOMPRESSED_R8G8B8A8;
             texture.m_Valid = true;
 

@@ -37,6 +37,9 @@ namespace qci
         Image ReadScreenImage(int width, int height, GLuint currentFbo) const;
 
         static GLuint CreateTextureFromRgba(const uint8_t* pPixels, int width, int height);
+        static GLuint CreateMipmappedTextureFromRgba(const uint8_t* pPixels, int width, int height,
+                                                     int& outMipLevels);
+        static GLint MinFilterForBoundTexture(bool point);
         static void FlipRowsRgba(void* pPixels, int width, int height);
 
     private:

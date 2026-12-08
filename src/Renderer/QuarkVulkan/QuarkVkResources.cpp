@@ -1,4 +1,5 @@
 #include "QuarkVkResources.hpp"
+#include "../QuarkMipChain.hpp"
 
 #include "../../QuarkInternal.hpp"
 
@@ -118,12 +119,13 @@ namespace qci
             samplerInfo.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
             samplerInfo.magFilter = filter;
             samplerInfo.minFilter = filter;
-            samplerInfo.mipmapMode = VK_SAMPLER_MIPMAP_MODE_LINEAR;
+            samplerInfo.mipmapMode = (filterMode == TEXTURE_FILTER_POINT) ? VK_SAMPLER_MIPMAP_MODE_NEAREST
+                                                                          : VK_SAMPLER_MIPMAP_MODE_LINEAR;
             samplerInfo.addressModeU = addressMode;
             samplerInfo.addressModeV = addressMode;
             samplerInfo.addressModeW = addressMode;
             samplerInfo.anisotropyEnable = VK_FALSE;
-            samplerInfo.maxLod = 1.0f;
+            samplerInfo.maxLod = VK_LOD_CLAMP_NONE;
 
             if (vkCreateSampler(m_Device, &samplerInfo, nullptr, &newSampler) != VK_SUCCESS)
             {
@@ -165,26 +167,46 @@ namespace qci
     uint32_t QuarkVkResources::CreateTextureFromRGBA(const unsigned char* pRgba,
                                                      uint32_t width, uint32_t height)
     {
-        return CreateTextureFromRGBAImpl(pRgba, width, height, 1, false);
+        uint32_t mipLevels = 1;
+        return CreateTextureFromRGBAImpl(pRgba, width, height, 1, false, false, mipLevels);
+    }
+
+    uint32_t QuarkVkResources::CreateMipmappedTextureFromRGBA(const unsigned char* pRgba,
+                                                              uint32_t width, uint32_t height,
+                                                              uint32_t& outMipLevels)
+    {
+        return CreateTextureFromRGBAImpl(pRgba, width, height, 1, false, true, outMipLevels);
     }
 
     uint32_t QuarkVkResources::CreateCubemapFromRGBA(const unsigned char* pRgbaFaces,
                                                      uint32_t faceSize)
     {
-        return CreateTextureFromRGBAImpl(pRgbaFaces, faceSize, faceSize, 6, true);
+        uint32_t mipLevels = 1;
+        return CreateTextureFromRGBAImpl(pRgbaFaces, faceSize, faceSize, 6, true, false, mipLevels);
     }
 
     uint32_t QuarkVkResources::CreateTextureFromRGBAImpl(const unsigned char* pRgba,
                                                          uint32_t width, uint32_t height,
-                                                         uint32_t layers, bool cubemap)
+                                                         uint32_t layers, bool cubemap,
+                                                         bool mipmapped, uint32_t& outMipLevels)
     {
+        outMipLevels = 1;
         if (!pRgba || width == 0 || height == 0 || m_Device == VK_NULL_HANDLE || m_pAllocator == nullptr)
         {
             TraceLog(LogLevel::Warn, "TEXTURE", "[Vulkan] Cannot create texture: invalid parameters (null data or zero size)");
             return 0u;
         }
 
-        const VkDeviceSize imageSize = static_cast<VkDeviceSize>(width) * height * 4u * layers;
+        const VkDeviceSize baseSize = static_cast<VkDeviceSize>(width) * height * 4u * layers;
+        const std::vector<SMipLevel> vMipChain = mipmapped
+                                                     ? BuildMipChain(pRgba, static_cast<int>(width), static_cast<int>(height))
+                                                     : std::vector<SMipLevel>{};
+        const uint32_t mipLevels = static_cast<uint32_t>(vMipChain.size()) + 1u;
+        VkDeviceSize imageSize = baseSize;
+        for (const SMipLevel& mip : vMipChain)
+        {
+            imageSize += static_cast<VkDeviceSize>(mip.m_vPixels.size());
+        }
         TraceLog(LogLevel::Trace, "TEXTURE", TextFormat("[Vulkan] Creating GPU texture: %ux%u (%llu bytes RGBA8)", width, height, static_cast<unsigned long long>(imageSize)));
 
         VkBuffer stagingBuffer = VK_NULL_HANDLE;
@@ -207,7 +229,24 @@ namespace qci
             m_pAllocator->DestroyBuffer(stagingBuffer, stagingAllocation);
             return 0u;
         }
-        std::memcpy(pMapped, pRgba, static_cast<size_t>(imageSize));
+        std::memcpy(pMapped, pRgba, static_cast<size_t>(baseSize));
+        std::vector<VkBufferImageCopy> vRegions(mipLevels);
+        vRegions[0].imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+        vRegions[0].imageSubresource.layerCount = layers;
+        vRegions[0].imageExtent = {width, height, 1};
+        VkDeviceSize bufferOffset = baseSize;
+        for (size_t level = 0; level < vMipChain.size(); ++level)
+        {
+            const SMipLevel& mip = vMipChain[level];
+            std::memcpy(static_cast<char*>(pMapped) + bufferOffset, mip.m_vPixels.data(), mip.m_vPixels.size());
+            VkBufferImageCopy& region = vRegions[level + 1];
+            region.bufferOffset = bufferOffset;
+            region.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+            region.imageSubresource.mipLevel = static_cast<uint32_t>(level + 1);
+            region.imageSubresource.layerCount = layers;
+            region.imageExtent = {static_cast<uint32_t>(mip.m_Width), static_cast<uint32_t>(mip.m_Height), 1};
+            bufferOffset += static_cast<VkDeviceSize>(mip.m_vPixels.size());
+        }
         vmaUnmapMemory(m_pAllocator->GetAllocator(), stagingAllocation);
 
         VkTextureData tex{};
@@ -221,7 +260,7 @@ namespace qci
         imageInfo.extent.width = width;
         imageInfo.extent.height = height;
         imageInfo.extent.depth = 1;
-        imageInfo.mipLevels = 1;
+        imageInfo.mipLevels = mipLevels;
         imageInfo.arrayLayers = layers;
         imageInfo.format = VK_FORMAT_R8G8B8A8_UNORM;
         imageInfo.tiling = VK_IMAGE_TILING_OPTIMAL;
@@ -248,11 +287,11 @@ namespace qci
 
         if (!TransitionImageLayout(tex.m_Image, imageInfo.format,
                                    VK_IMAGE_LAYOUT_UNDEFINED,
-                                   VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, layers) ||
-            !CopyBufferToImage(stagingBuffer, tex.m_Image, width, height, layers) ||
+                                   VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, layers, mipLevels) ||
+            !CopyBufferRegionsToImage(stagingBuffer, tex.m_Image, vRegions) ||
             !TransitionImageLayout(tex.m_Image, imageInfo.format,
                                    VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-                                   VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, layers))
+                                   VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, layers, mipLevels))
         {
             TraceLog(LogLevel::Error, "TEXTURE", "[Vulkan] Failed image transitions or buffer copy for texture");
             m_pAllocator->DestroyImage(tex.m_Image, tex.m_Allocation);
@@ -272,7 +311,7 @@ namespace qci
         viewInfo.format = VK_FORMAT_R8G8B8A8_UNORM;
         viewInfo.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
         viewInfo.subresourceRange.baseMipLevel = 0;
-        viewInfo.subresourceRange.levelCount = 1;
+        viewInfo.subresourceRange.levelCount = mipLevels;
         viewInfo.subresourceRange.baseArrayLayer = 0;
         viewInfo.subresourceRange.layerCount = layers;
 
@@ -290,11 +329,12 @@ namespace qci
         samplerInfo.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
         samplerInfo.magFilter = (g_TextureFilter == TEXTURE_FILTER_POINT) ? VK_FILTER_NEAREST : VK_FILTER_LINEAR;
         samplerInfo.minFilter = (g_TextureFilter == TEXTURE_FILTER_POINT) ? VK_FILTER_NEAREST : VK_FILTER_LINEAR;
-        samplerInfo.mipmapMode = VK_SAMPLER_MIPMAP_MODE_LINEAR;
+        samplerInfo.mipmapMode = (g_TextureFilter == TEXTURE_FILTER_POINT) ? VK_SAMPLER_MIPMAP_MODE_NEAREST
+                                                                           : VK_SAMPLER_MIPMAP_MODE_LINEAR;
         samplerInfo.addressModeU = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
         samplerInfo.addressModeV = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
         samplerInfo.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
-        samplerInfo.maxLod = 1.0f;
+        samplerInfo.maxLod = VK_LOD_CLAMP_NONE;
 
         if (vkCreateSampler(m_Device, &samplerInfo, nullptr, &tex.m_Sampler) != VK_SUCCESS)
         {
@@ -322,6 +362,7 @@ namespace qci
 
         const uint32_t outId = m_NextTextureId++;
         m_Textures[outId] = tex;
+        outMipLevels = mipLevels;
 
         TraceLog(LogLevel::Trace, "TEXTURE", TextFormat("[Vulkan] Texture uploaded to GPU (ID: %u, %ux%u, Mem: %llu bytes, DS: %p)", outId, width, height, static_cast<unsigned long long>(imageSize), (void*)tex.m_DescriptorSet));
         return outId;
@@ -403,7 +444,7 @@ namespace qci
 
     bool QuarkVkResources::TransitionImageLayout(VkImage image, VkFormat /*format*/,
                                                  VkImageLayout oldLayout, VkImageLayout newLayout,
-                                                 uint32_t layerCount)
+                                                 uint32_t layerCount, uint32_t levelCount)
     {
         VkCommandBuffer cmd = BeginSingleTimeCommands();
         if (cmd == VK_NULL_HANDLE)
@@ -420,7 +461,7 @@ namespace qci
         barrier.image = image;
         barrier.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
         barrier.subresourceRange.baseMipLevel = 0;
-        barrier.subresourceRange.levelCount = 1;
+        barrier.subresourceRange.levelCount = levelCount;
         barrier.subresourceRange.baseArrayLayer = 0;
         barrier.subresourceRange.layerCount = layerCount;
 
@@ -518,6 +559,20 @@ namespace qci
         region.imageExtent = {width, height, 1};
 
         vkCmdCopyBufferToImage(cmd, buffer, image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
+        EndSingleTimeCommands(cmd);
+        return true;
+    }
+
+    bool QuarkVkResources::CopyBufferRegionsToImage(VkBuffer buffer, VkImage image,
+                                                    const std::vector<VkBufferImageCopy>& vRegions)
+    {
+        VkCommandBuffer cmd = BeginSingleTimeCommands();
+        if (cmd == VK_NULL_HANDLE)
+        {
+            return false;
+        }
+        vkCmdCopyBufferToImage(cmd, buffer, image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                               static_cast<uint32_t>(vRegions.size()), vRegions.data());
         EndSingleTimeCommands(cmd);
         return true;
     }

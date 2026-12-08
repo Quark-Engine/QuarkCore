@@ -220,17 +220,19 @@ namespace qci
 
         TraceLog(LogLevel::Info, "VULKAN", "Shutting down Vulkan renderer...");
         m_ThreadPool.Shutdown();
+        SubmitMeshUploadBatch();
 
         if (m_Device != VK_NULL_HANDLE)
         {
             vkDeviceWaitIdle(m_Device);
         }
 
-        for (auto& [vertices, mesh] : m_GpuMeshes)
+        for (auto& [shareKey, sharedMesh] : m_SharedGpuMeshes)
         {
-            (void)vertices;
-            ReleaseGpuMeshBuffers(mesh);
+            (void)shareKey;
+            ReleaseGpuMeshBuffers(sharedMesh.m_Mesh);
         }
+        m_SharedGpuMeshes.clear();
         m_GpuMeshes.clear();
         ReleaseRetiredGpuMeshes(true);
         m_DynamicMeshes.clear();
@@ -488,6 +490,7 @@ namespace qci
             return;
         }
 
+        SubmitMeshUploadBatch();
         if (!m_VkFrameManager.Submit(m_CurrentFrame, m_ImageIndex, m_GraphicsQueue))
         {
             throw std::runtime_error("Failed to submit Vulkan command buffer.");
@@ -1065,7 +1068,6 @@ namespace qci
                 images[index].sampler = pTexture->m_Sampler;
             }
         };
-        setFallbackImage(1, m_BlackTextureId);
         setFallbackImage(2, m_FlatNormalTextureId);
         setFallbackImage(5, m_BlackTextureId);
         const std::array<int, 6> mapIndices = {
@@ -1168,7 +1170,7 @@ namespace qci
             return;
 
         const std::array<uint32_t, MATERIAL_MAP_BRDF + 1> fallbackTextureIds = {
-            m_WhiteTextureId, m_BlackTextureId, m_FlatNormalTextureId,
+            m_WhiteTextureId, m_WhiteTextureId, m_FlatNormalTextureId,
             m_WhiteTextureId, m_WhiteTextureId, m_BlackTextureId,
             m_WhiteTextureId, m_WhiteTextureId, m_WhiteTextureId,
             m_WhiteTextureId, m_WhiteTextureId};
@@ -2254,18 +2256,12 @@ namespace qci
 
             float* pLightData = static_cast<float*>(static_cast<void*>(static_cast<char*>(m_p3DDummyMapped) + 1024));
             std::fill(pLightData, pLightData + 80, 0.0f);
-            pLightData[0] = 0.1f;
-            pLightData[1] = 0.1f;
-            pLightData[2] = 0.1f;
-            pLightData[3] = 1.0f;
-            pLightData[4] = 1.0f;
-            pLightData[5] = 1.0f;
-            pLightData[6] = 1.0f;
-            pLightData[7] = 1.0f;
+            std::copy(m_aAmbient.begin(), m_aAmbient.end(), pLightData + 0);
+            std::copy(m_aPostParams.begin(), m_aPostParams.end(), pLightData + 4);
             pLightData[8] = m_ViewPos.x;
             pLightData[9] = m_ViewPos.y;
             pLightData[10] = m_ViewPos.z;
-            pLightData[11] = 1.0f;
+            pLightData[11] = m_ViewPosW;
             for (int lightIndex = 0; lightIndex < 4; ++lightIndex)
             {
                 const VkLight3D& light = m_aLights[static_cast<size_t>(lightIndex)];
@@ -2281,12 +2277,13 @@ namespace qci
                 pLightData[base + 8] = light.m_Color.x;
                 pLightData[base + 9] = light.m_Color.y;
                 pLightData[base + 10] = light.m_Color.z;
-                pLightData[base + 11] = 1.0f;
+                pLightData[base + 11] = light.m_Range;
                 pLightData[base + 12] = light.m_Attenuation;
                 const int enabledValue = light.m_Enabled ? 1 : 0;
                 std::memcpy(pLightData + base + 13, &enabledValue, sizeof(int));
                 const int typeValue = light.m_Type;
                 std::memcpy(pLightData + base + 14, &typeValue, sizeof(int));
+                pLightData[base + 15] = light.m_SpotAngle;
             }
         }
 
@@ -2318,6 +2315,9 @@ namespace qci
             std::memcpy(transform.m_aModelViewProjection, item.m_ModelViewProjection.m, sizeof(transform.m_aModelViewProjection));
             std::memcpy(transform.m_aModel, item.m_Model.m, sizeof(transform.m_aModel));
             std::copy(item.m_aMaterialColor.begin(), item.m_aMaterialColor.end(), transform.m_aMaterialColor);
+            std::copy(item.m_aUvParams.begin(), item.m_aUvParams.end(), transform.m_aUvParams);
+            std::copy(item.m_aEmissionParams.begin(), item.m_aEmissionParams.end(), transform.m_aEmissionParams);
+            std::copy(item.m_aPbrParams.begin(), item.m_aPbrParams.end(), transform.m_aPbrParams);
             transform.m_ObjectSpaceTransform = item.m_GpuMesh ? 1u : 0u;
             transform.m_UseInstanceBuffer = item.m_UseInstanceBuffer ? 1u : 0u;
             vkCmdPushConstants(targetCmd, layout,

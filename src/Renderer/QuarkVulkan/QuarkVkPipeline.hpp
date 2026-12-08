@@ -40,6 +40,8 @@ namespace qci
         float m_aLightColors[4][4];
         float m_aTimeData[4];
         float m_aLightEnabled[4];
+        float m_aReserved[4];
+        float m_aMaterialReserved[8]{};
     };
 
     struct VkGpuMeshPushConstants
@@ -50,6 +52,9 @@ namespace qci
         uint32_t m_ObjectSpaceTransform = 1;
         uint32_t m_UseInstanceBuffer = 0;
         uint32_t m_aPadding[2]{};
+        float m_aUvParams[4]{};
+        float m_aEmissionParams[4]{};
+        float m_aPbrParams[4]{};
     };
     static_assert(sizeof(VkGpuMeshPushConstants) == sizeof(Vk3DPushConstants),
                   "GPU mesh push constants must fit the 3D pipeline layout range.");

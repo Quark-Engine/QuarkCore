@@ -1,6 +1,8 @@
 #include "QuarkVkRenderer.hpp"
 
 #include "../QuarkAssimpTexture.hpp"
+#include "../QuarkMaterialUv.hpp"
+#include "../QuarkMeshHash.hpp"
 #include "../../QuarkModelAnim.hpp"
 
 #include <assimp/Importer.hpp>
@@ -584,8 +586,6 @@ namespace qci
                 TraceLog(LogLevel::Warn, "MESH", "[Vulkan] Static mesh GPU upload failed; CPU transform path will be used.");
             }
         }
-
-        TraceLog(LogLevel::Trace, "MESH", TextFormat("[Vulkan] Uploaded mesh (%d vertices, %d triangles)", mesh.vertexCount, mesh.triangleCount));
     }
 
     void QuarkVkRenderer::UpdateMeshBuffer(Mesh& mesh, int index, const void* pData, int dataSize, int offset)
@@ -646,7 +646,6 @@ namespace qci
     {
         DestroyStaticGpuMesh(mesh);
         m_DynamicMeshes.erase(mesh.vertices);
-        TraceLog(LogLevel::Trace, "MESH", TextFormat("[Vulkan] Unloaded mesh (%d vertices, %d triangles)", mesh.vertexCount, mesh.triangleCount));
         FreeMeshCpuData(mesh);
         mesh.vaoId = 0;
         mesh.vboId = 0;
@@ -725,12 +724,22 @@ namespace qci
         if (vIndices.empty())
             return false;
 
+        DestroyStaticGpuMesh(mesh);
+        uint64_t shareKey = HashMeshBytes(MESH_HASH_SEED, vVertices.data(), vVertices.size() * sizeof(VkGpuMeshVertex));
+        shareKey = HashMeshBytes(shareKey, vIndices.data(), vIndices.size() * sizeof(uint32_t));
+        const auto sharedIt = m_SharedGpuMeshes.find(shareKey);
+        if (sharedIt != m_SharedGpuMeshes.end())
+        {
+            ++sharedIt->second.m_RefCount;
+            m_GpuMeshes[mesh.vertices] = sharedIt->second.m_Mesh;
+            return true;
+        }
+
         VkGpuMeshData gpuMesh{};
         VkBuffer vertexStaging = VK_NULL_HANDLE;
         VmaAllocation vertexStagingAllocation = VK_NULL_HANDLE;
         VkBuffer indexStaging = VK_NULL_HANDLE;
         VmaAllocation indexStagingAllocation = VK_NULL_HANDLE;
-        VkCommandBuffer uploadCommandBuffer = VK_NULL_HANDLE;
         auto cleanupStaging = [&]()
         {
             if (vertexStaging != VK_NULL_HANDLE)
@@ -787,23 +796,14 @@ namespace qci
         vmaFlushAllocation(m_GpuAllocator.GetAllocator(), vertexStagingAllocation, 0, vertexBytes);
         vmaFlushAllocation(m_GpuAllocator.GetAllocator(), indexStagingAllocation, 0, indexBytes);
 
-        VkCommandBufferAllocateInfo allocateInfo{};
-        allocateInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
-        allocateInfo.commandPool = m_VkCommandContext.Pool();
-        allocateInfo.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
-        allocateInfo.commandBufferCount = 1;
-        if (vkAllocateCommandBuffers(m_Device, &allocateInfo, &uploadCommandBuffer) != VK_SUCCESS)
+        if (!BeginMeshUploadBatch())
         {
             cleanupStaging();
             cleanupGpuMesh();
             return false;
         }
 
-        VkCommandBufferBeginInfo beginInfo{};
-        beginInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
-        beginInfo.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
-        bool uploadSucceeded = vkBeginCommandBuffer(uploadCommandBuffer, &beginInfo) == VK_SUCCESS;
-        if (uploadSucceeded)
+        const VkCommandBuffer uploadCommandBuffer = m_PendingMeshUpload.m_CommandBuffer;
         {
             VkBufferCopy vertexCopy{};
             vertexCopy.size = vertexBytes;
@@ -830,27 +830,13 @@ namespace qci
             vkCmdPipelineBarrier(uploadCommandBuffer, VK_PIPELINE_STAGE_TRANSFER_BIT,
                                  VK_PIPELINE_STAGE_VERTEX_INPUT_BIT, 0, 0, nullptr,
                                  static_cast<uint32_t>(barriers.size()), barriers.data(), 0, nullptr);
-            uploadSucceeded = vkEndCommandBuffer(uploadCommandBuffer) == VK_SUCCESS;
         }
-
-        if (uploadSucceeded)
-        {
-            VkSubmitInfo submitInfo{};
-            submitInfo.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
-            submitInfo.commandBufferCount = 1;
-            submitInfo.pCommandBuffers = &uploadCommandBuffer;
-            uploadSucceeded = vkQueueSubmit(m_GraphicsQueue, 1, &submitInfo, VK_NULL_HANDLE) == VK_SUCCESS &&
-                              vkQueueWaitIdle(m_GraphicsQueue) == VK_SUCCESS;
-        }
-        vkFreeCommandBuffers(m_Device, m_VkCommandContext.Pool(), 1, &uploadCommandBuffer);
-        cleanupStaging();
-        if (!uploadSucceeded)
-        {
-            cleanupGpuMesh();
-            return false;
-        }
+        m_PendingMeshUpload.m_vStagingBuffers.push_back(SStagingBuffer{vertexStaging, vertexStagingAllocation});
+        m_PendingMeshUpload.m_vStagingBuffers.push_back(SStagingBuffer{indexStaging, indexStagingAllocation});
 
         gpuMesh.m_IndexCount = static_cast<uint32_t>(vIndices.size());
+        gpuMesh.m_ShareKey = shareKey;
+        m_SharedGpuMeshes[shareKey] = SSharedGpuMesh{gpuMesh, 1};
         m_GpuMeshes[mesh.vertices] = gpuMesh;
         return true;
     }
@@ -860,8 +846,14 @@ namespace qci
         const auto it = m_GpuMeshes.find(mesh.vertices);
         if (it == m_GpuMeshes.end())
             return;
-        m_vRetiredGpuMeshes.push_back(SRetiredGpuMesh{it->second, m_BegunFrameCount});
+        const uint64_t shareKey = it->second.m_ShareKey;
         m_GpuMeshes.erase(it);
+
+        const auto sharedIt = m_SharedGpuMeshes.find(shareKey);
+        if (sharedIt == m_SharedGpuMeshes.end() || --sharedIt->second.m_RefCount > 0)
+            return;
+        m_vRetiredGpuMeshes.push_back(SRetiredGpuMesh{sharedIt->second.m_Mesh, m_BegunFrameCount + 1});
+        m_SharedGpuMeshes.erase(sharedIt);
     }
 
     void QuarkVkRenderer::ReleaseGpuMeshBuffers(VkGpuMeshData& gpuMesh)
@@ -894,6 +886,96 @@ namespace qci
             }
         }
         m_vRetiredGpuMeshes.resize(keptCount);
+
+        size_t keptBatchCount = 0;
+        for (SMeshUploadBatch& batch : m_vSubmittedMeshUploads)
+        {
+            const bool frameCompleted = batch.m_FrameNumber + VK_MAX_FRAMES_IN_FLIGHT <= m_BegunFrameCount;
+            if (releaseAll || frameCompleted)
+            {
+                ReleaseMeshUploadBatch(batch);
+            }
+            else
+            {
+                m_vSubmittedMeshUploads[keptBatchCount++] = std::move(batch);
+            }
+        }
+        m_vSubmittedMeshUploads.resize(keptBatchCount);
+    }
+
+    bool QuarkVkRenderer::BeginMeshUploadBatch()
+    {
+        if (m_PendingMeshUpload.m_CommandBuffer != VK_NULL_HANDLE)
+        {
+            return true;
+        }
+
+        VkCommandBufferAllocateInfo allocateInfo{};
+        allocateInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
+        allocateInfo.commandPool = m_VkCommandContext.Pool();
+        allocateInfo.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
+        allocateInfo.commandBufferCount = 1;
+        VkCommandBuffer commandBuffer = VK_NULL_HANDLE;
+        if (vkAllocateCommandBuffers(m_Device, &allocateInfo, &commandBuffer) != VK_SUCCESS)
+        {
+            return false;
+        }
+
+        VkCommandBufferBeginInfo beginInfo{};
+        beginInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
+        beginInfo.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+        if (vkBeginCommandBuffer(commandBuffer, &beginInfo) != VK_SUCCESS)
+        {
+            vkFreeCommandBuffers(m_Device, m_VkCommandContext.Pool(), 1, &commandBuffer);
+            return false;
+        }
+
+        m_PendingMeshUpload.m_CommandBuffer = commandBuffer;
+        return true;
+    }
+
+    void QuarkVkRenderer::SubmitMeshUploadBatch()
+    {
+        if (m_PendingMeshUpload.m_CommandBuffer == VK_NULL_HANDLE)
+        {
+            return;
+        }
+
+        bool submitted = vkEndCommandBuffer(m_PendingMeshUpload.m_CommandBuffer) == VK_SUCCESS;
+        if (submitted)
+        {
+            VkSubmitInfo submitInfo{};
+            submitInfo.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
+            submitInfo.commandBufferCount = 1;
+            submitInfo.pCommandBuffers = &m_PendingMeshUpload.m_CommandBuffer;
+            submitted = vkQueueSubmit(m_GraphicsQueue, 1, &submitInfo, VK_NULL_HANDLE) == VK_SUCCESS;
+        }
+        if (!submitted)
+        {
+            TraceLog(LogLevel::Warn, "MESH", "[Vulkan] Mesh upload batch submit failed.");
+            vkDeviceWaitIdle(m_Device);
+            ReleaseMeshUploadBatch(m_PendingMeshUpload);
+            m_PendingMeshUpload = SMeshUploadBatch{};
+            return;
+        }
+
+        m_PendingMeshUpload.m_FrameNumber = m_BegunFrameCount + 1;
+        m_vSubmittedMeshUploads.push_back(std::move(m_PendingMeshUpload));
+        m_PendingMeshUpload = SMeshUploadBatch{};
+    }
+
+    void QuarkVkRenderer::ReleaseMeshUploadBatch(SMeshUploadBatch& batch)
+    {
+        for (SStagingBuffer& staging : batch.m_vStagingBuffers)
+        {
+            m_GpuAllocator.DestroyBuffer(staging.m_Buffer, staging.m_Allocation);
+        }
+        batch.m_vStagingBuffers.clear();
+        if (batch.m_CommandBuffer != VK_NULL_HANDLE)
+        {
+            vkFreeCommandBuffers(m_Device, m_VkCommandContext.Pool(), 1, &batch.m_CommandBuffer);
+            batch.m_CommandBuffer = VK_NULL_HANDLE;
+        }
     }
 
     void QuarkVkRenderer::DrawMesh(const Mesh& mesh, const Material& material, const Mat4& transform)
@@ -960,10 +1042,14 @@ namespace qci
                 NormalizeColorComponent(baseColor.g),
                 NormalizeColorComponent(baseColor.b),
                 NormalizeColorComponent(baseColor.a)};
+            drawItem.m_aUvParams = {material.params[0], material.params[1], material.params[2], material.params[3]};
+            drawItem.m_aEmissionParams = m_aEmissionParams;
+            drawItem.m_aPbrParams = m_aPbrParams;
             pDrawItems->push_back(drawItem);
             return;
         }
 
+        const Mat4 normalTransform = Mat4Transpose(finalTransform.inverted());
         auto transformVertex = [&](int vertexIndex, Color color)
         {
             const Vec4 localPosition{
@@ -973,7 +1059,7 @@ namespace qci
                 1.0f};
             const Vec4 world = finalTransform * localPosition;
             const Vec4 clip = modelViewProjection * localPosition;
-            Vec4 normal = finalTransform * Vec4{
+            Vec4 normal = normalTransform * Vec4{
                                                mesh.normals ? mesh.normals[vertexIndex * 3 + 0] : 0.0f,
                                                mesh.normals ? mesh.normals[vertexIndex * 3 + 1] : 1.0f,
                                                mesh.normals ? mesh.normals[vertexIndex * 3 + 2] : 0.0f,
@@ -988,7 +1074,7 @@ namespace qci
             Vec4 tangent{0.0f, 0.0f, 0.0f, 0.0f};
             if (mesh.tangents)
             {
-                tangent = finalTransform * Vec4{
+                tangent = normalTransform * Vec4{
                                                mesh.tangents[vertexIndex * 3 + 0],
                                                mesh.tangents[vertexIndex * 3 + 1],
                                                mesh.tangents[vertexIndex * 3 + 2],
@@ -1002,13 +1088,17 @@ namespace qci
                     tangent.w = 1.0f;
                 }
             }
+            float texCoordU = mesh.texcoords ? mesh.texcoords[vertexIndex * 2 + 0] : 0.0f;
+            float texCoordV = mesh.texcoords ? mesh.texcoords[vertexIndex * 2 + 1] : 0.0f;
+            ApplyMaterialUvParams(material.params, finalTransform, &mesh.vertices[vertexIndex * 3],
+                                  mesh.normals ? &mesh.normals[vertexIndex * 3] : nullptr, texCoordU, texCoordV);
             return Vk3DVertex{
                 clip.x,
                 clip.y,
                 clip.z,
                 clip.w,
-                mesh.texcoords ? mesh.texcoords[vertexIndex * 2 + 0] : 0.0f,
-                mesh.texcoords ? mesh.texcoords[vertexIndex * 2 + 1] : 0.0f,
+                texCoordU,
+                texCoordV,
                 NormalizeColorComponent(color.r),
                 NormalizeColorComponent(color.g),
                 NormalizeColorComponent(color.b),
@@ -1076,8 +1166,16 @@ namespace qci
         {
             m_Main3DBatch.m_ShaderProgramId = drawShaderProgramId;
         }
-        pDrawItems->push_back({materialDescriptorSet, drawShaderProgramId,
-                              firstVertex, static_cast<uint32_t>(mesh.vertexCount), firstIndex, indexCount, true, false, false, m_VkPipeline.BackfaceCulling()});
+        Vk3DDrawItem cpuItem{materialDescriptorSet, drawShaderProgramId,
+                             firstVertex, static_cast<uint32_t>(mesh.vertexCount), firstIndex, indexCount, true, false, false, m_VkPipeline.BackfaceCulling()};
+        cpuItem.m_aMaterialColor = {
+            NormalizeColorComponent(baseColor.r),
+            NormalizeColorComponent(baseColor.g),
+            NormalizeColorComponent(baseColor.b),
+            NormalizeColorComponent(baseColor.a)};
+        cpuItem.m_aEmissionParams = m_aEmissionParams;
+        cpuItem.m_aPbrParams = m_aPbrParams;
+        pDrawItems->push_back(cpuItem);
     }
 
     void QuarkVkRenderer::DrawMeshInstanced(const Mesh& mesh, const Material& material, const Mat4* pTransforms, int instances)
@@ -1142,6 +1240,9 @@ namespace qci
                 baseItem.m_GpuVertexBuffer = gpuMeshIt->second.m_VertexBuffer;
                 baseItem.m_GpuIndexBuffer = gpuMeshIt->second.m_IndexBuffer;
                 baseItem.m_aMaterialColor = normalizedColor;
+                baseItem.m_aUvParams = {material.params[0], material.params[1], material.params[2], material.params[3]};
+                baseItem.m_aEmissionParams = m_aEmissionParams;
+                baseItem.m_aPbrParams = m_aPbrParams;
 
                 const size_t freeInstanceSlots = m_vFrameInstanceTransforms.size() < VK_MAX_INSTANCES_PER_FRAME
                                                      ? VK_MAX_INSTANCES_PER_FRAME - m_vFrameInstanceTransforms.size()

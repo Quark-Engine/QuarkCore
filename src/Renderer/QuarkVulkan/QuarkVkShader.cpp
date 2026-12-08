@@ -526,13 +526,32 @@ namespace qci
             const float* pF = static_cast<const float*>(pData);
             float* pLightData = static_cast<float*>(static_cast<void*>(static_cast<char*>(m_p3DDummyMapped) + 1024));
             std::memcpy(pLightData + 0, pF, sizeof(float) * 4);
+            std::copy(pF, pF + 4, m_aAmbient.begin());
             return;
         }
-        if (name == "colDiffuse" && bytes >= sizeof(float) * 4)
+        if (name == "postParams" && bytes >= sizeof(float) * 4)
         {
             const float* pF = static_cast<const float*>(pData);
             float* pLightData = static_cast<float*>(static_cast<void*>(static_cast<char*>(m_p3DDummyMapped) + 1024));
             std::memcpy(pLightData + 4, pF, sizeof(float) * 4);
+            std::copy(pF, pF + 4, m_aPostParams.begin());
+            return;
+        }
+        if (name == "emissionColor" && bytes >= sizeof(float) * 3)
+        {
+            const float* pF = static_cast<const float*>(pData);
+            std::copy(pF, pF + 3, m_aEmissionParams.begin());
+            return;
+        }
+        if (name == "emissionPower" && bytes >= sizeof(float))
+        {
+            m_aEmissionParams[3] = *static_cast<const float*>(pData);
+            return;
+        }
+        if (name == "pbrParams" && bytes >= sizeof(float) * 4)
+        {
+            const float* pF = static_cast<const float*>(pData);
+            std::copy(pF, pF + 4, m_aPbrParams.begin());
             return;
         }
         if (name == "viewPos" && bytes >= sizeof(float) * 3)
@@ -544,6 +563,7 @@ namespace qci
             pLightData[10] = pF[2];
             pLightData[11] = bytes >= sizeof(float) * 4 ? pF[3] : 1.0f;
             m_ViewPos = Vec3{pF[0], pF[1], pF[2]};
+            m_ViewPosW = pLightData[11];
             return;
         }
 
@@ -580,8 +600,17 @@ namespace qci
                 pSlot[8] = pF[0];
                 pSlot[9] = pF[1];
                 pSlot[10] = pF[2];
-                pSlot[11] = 1.0f;
                 m_aLights[static_cast<size_t>(index)].m_Color = Vec3{pF[0], pF[1], pF[2]};
+            }
+            else if (field == "range")
+            {
+                pSlot[11] = *static_cast<const float*>(pData);
+                m_aLights[static_cast<size_t>(index)].m_Range = pSlot[11];
+            }
+            else if (field == "spotAngle")
+            {
+                pSlot[15] = *static_cast<const float*>(pData);
+                m_aLights[static_cast<size_t>(index)].m_SpotAngle = pSlot[15];
             }
             else if (field == "attenuation")
             {

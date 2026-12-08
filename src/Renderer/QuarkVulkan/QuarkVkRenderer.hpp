@@ -141,6 +141,9 @@ namespace qci
         Mat4 m_ModelViewProjection = Mat4::identity();
         Mat4 m_Model = Mat4::identity();
         std::array<float, 4> m_aMaterialColor{1.0f, 1.0f, 1.0f, 1.0f};
+        std::array<float, 4> m_aUvParams{};
+        std::array<float, 4> m_aEmissionParams{};
+        std::array<float, 4> m_aPbrParams{};
     };
 
     struct VkGpuMeshData
@@ -150,11 +153,31 @@ namespace qci
         VkBuffer m_IndexBuffer = VK_NULL_HANDLE;
         VmaAllocation m_IndexAllocation = VK_NULL_HANDLE;
         uint32_t m_IndexCount = 0;
+        uint64_t m_ShareKey = 0;
+    };
+
+    struct SSharedGpuMesh
+    {
+        VkGpuMeshData m_Mesh;
+        uint32_t m_RefCount = 0;
     };
 
     struct SRetiredGpuMesh
     {
         VkGpuMeshData m_Mesh;
+        uint64_t m_FrameNumber = 0;
+    };
+
+    struct SStagingBuffer
+    {
+        VkBuffer m_Buffer = VK_NULL_HANDLE;
+        VmaAllocation m_Allocation = VK_NULL_HANDLE;
+    };
+
+    struct SMeshUploadBatch
+    {
+        VkCommandBuffer m_CommandBuffer = VK_NULL_HANDLE;
+        std::vector<SStagingBuffer> m_vStagingBuffers;
         uint64_t m_FrameNumber = 0;
     };
 
@@ -166,6 +189,8 @@ namespace qci
         float m_Attenuation = 0.08f;
         int m_Type = 1;
         bool m_Enabled = true;
+        float m_Range = 10.0f;
+        float m_SpotAngle = 0.0f;
     };
 
     struct VkFramePass
@@ -452,6 +477,9 @@ namespace qci
         void DestroyStaticGpuMesh(const Mesh& mesh);
         void ReleaseGpuMeshBuffers(VkGpuMeshData& gpuMesh);
         void ReleaseRetiredGpuMeshes(bool releaseAll);
+        bool BeginMeshUploadBatch();
+        void SubmitMeshUploadBatch();
+        void ReleaseMeshUploadBatch(SMeshUploadBatch& batch);
 
         bool AllocateTextureDescriptorSet(VkDescriptorSet& outSet);
         bool Allocate3DDescriptorSet(VkDescriptorSet& outSet, VkDescriptorPool& outPool);
@@ -646,7 +674,10 @@ namespace qci
         std::vector<VkInstanceTransformData> m_vFrameInstanceTransforms;
         QuarkVkGpuAllocator m_GpuAllocator;
         std::unordered_map<const float*, VkGpuMeshData> m_GpuMeshes;
+        std::unordered_map<uint64_t, SSharedGpuMesh> m_SharedGpuMeshes;
         std::vector<SRetiredGpuMesh> m_vRetiredGpuMeshes;
+        SMeshUploadBatch m_PendingMeshUpload;
+        std::vector<SMeshUploadBatch> m_vSubmittedMeshUploads;
         uint64_t m_BegunFrameCount = 0;
         std::unordered_set<const float*> m_DynamicMeshes;
 
@@ -705,6 +736,11 @@ namespace qci
         Mat4 m_ViewMatrix = Mat4::identity();
         Mat4 m_ProjectionMatrix = Mat4::identity();
         Vec3 m_ViewPos{2.0f, 4.0f, 6.0f};
+        float m_ViewPosW = 1.0f;
+        std::array<float, 4> m_aAmbient{0.1f, 0.1f, 0.1f, 1.0f};
+        std::array<float, 4> m_aPostParams{1.05f, 1.0f, 0.25f, 1.0f};
+        std::array<float, 4> m_aEmissionParams{};
+        std::array<float, 4> m_aPbrParams{};
 
         Camera2D m_Camera2D{};
         bool m_Camera2DActive = false;

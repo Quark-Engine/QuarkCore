@@ -6,6 +6,7 @@
 
 #include <functional>
 #include <unordered_map>
+#include <vector>
 
 namespace qci
 {
@@ -39,6 +40,8 @@ namespace qci
         }
 
         uint32_t CreateTextureFromRGBA(const unsigned char* pRgba, uint32_t width, uint32_t height);
+        uint32_t CreateMipmappedTextureFromRGBA(const unsigned char* pRgba, uint32_t width, uint32_t height,
+                                                uint32_t& outMipLevels);
         uint32_t CreateCubemapFromRGBA(const unsigned char* pRgbaFaces, uint32_t faceSize);
         void SetTextureSamplingMode(TextureFilter filterMode, int wrapMode);
         void DestroyTexture(uint32_t textureId);
@@ -57,7 +60,7 @@ namespace qci
         uint32_t Import(VkTextureData tex);
         bool TransitionImageLayout(VkImage image, VkFormat format,
                                    VkImageLayout oldLayout, VkImageLayout newLayout,
-                                   uint32_t layerCount = 1);
+                                   uint32_t layerCount = 1, uint32_t levelCount = 1);
         bool ReadImageToRGBA(VkImage image, VkFormat format, uint32_t width, uint32_t height,
                              VkImageLayout sourceLayout, void* pOutPixels);
 
@@ -67,9 +70,12 @@ namespace qci
         VkCommandBuffer BeginSingleTimeCommands();
         void EndSingleTimeCommands(VkCommandBuffer cmd);
         uint32_t CreateTextureFromRGBAImpl(const unsigned char* pRgba, uint32_t width,
-                                           uint32_t height, uint32_t layers, bool cubemap);
+                                           uint32_t height, uint32_t layers, bool cubemap,
+                                           bool mipmapped, uint32_t& outMipLevels);
         bool CopyBufferToImage(VkBuffer buffer, VkImage image, uint32_t width, uint32_t height,
                                uint32_t layerCount = 1);
+        bool CopyBufferRegionsToImage(VkBuffer buffer, VkImage image,
+                                      const std::vector<VkBufferImageCopy>& vRegions);
 
         VkDevice m_Device = VK_NULL_HANDLE;
         QuarkVkGpuAllocator* m_pAllocator = nullptr;

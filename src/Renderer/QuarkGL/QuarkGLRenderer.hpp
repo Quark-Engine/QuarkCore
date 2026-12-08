@@ -335,6 +335,28 @@ namespace qci
 
         std::unordered_map<std::string, CachedTexture> m_TextureCache;
         std::unordered_map<GLuint, std::string> m_TextureCacheKeys;
+
+        struct SGlMeshBuffers
+        {
+            GLuint m_VertexBuffer = 0;
+            GLuint m_IndexBuffer = 0;
+            uint64_t m_ShareKey = 0;
+        };
+
+        struct SGlSharedMeshBuffers
+        {
+            GLuint m_VertexBuffer = 0;
+            GLuint m_IndexBuffer = 0;
+            uint32_t m_RefCount = 0;
+        };
+
+        static void BuildMeshVertexData(const Mesh& mesh, std::vector<float>& vVertexData);
+        void BindMeshBuffers(Mesh& mesh, const std::vector<float>& vVertexData, bool dynamic);
+        void ReleaseVertexArrayBuffers(GLuint vertexArray);
+        void ReleaseMeshBuffers(Mesh& mesh);
+
+        std::unordered_map<GLuint, SGlMeshBuffers> m_MeshBuffersByVao;
+        std::unordered_map<uint64_t, SGlSharedMeshBuffers> m_SharedMeshBuffers;
     };
 } // qci
 

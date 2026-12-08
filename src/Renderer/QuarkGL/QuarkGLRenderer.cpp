@@ -1,4 +1,5 @@
 #include "QuarkGLRenderer.hpp"
+#include "../QuarkMeshHash.hpp"
 #include "../DebugFont.h"
 #include "../DefaultFont.h"
 #include "../QuarkAssimpTexture.hpp"
@@ -86,6 +87,7 @@ namespace qci
         GLint m_Texture0Loc = -1;
         GLint m_UseTextureLoc = -1;
         GLint m_UseInstancingLoc = -1;
+        GLint m_UvParamsLoc = -1;
         GLint m_aShadowMapLocs[4] = {-1, -1, -1, -1};
         GLint m_aPbrMapLocs[5] = {-1, -1, -1, -1, -1};
     };
@@ -109,6 +111,7 @@ namespace qci
         locs.m_Texture0Loc = glGetUniformLocation(program, "texture0");
         locs.m_UseTextureLoc = glGetUniformLocation(program, "useTexture");
         locs.m_UseInstancingLoc = glGetUniformLocation(program, "useInstancing");
+        locs.m_UvParamsLoc = glGetUniformLocation(program, "uvParams");
         static const char* SHADOW_NAMES[4] = {
             "shadowMaps[0]", "shadowMaps[1]", "shadowMaps[2]", "shadowMaps[3]"};
         for (int i = 0; i < 4; ++i)
@@ -136,7 +139,7 @@ namespace qci
 
     static void ApplyMaterialShaderUniforms(const Shader& shader, const Mat4& model,
                                             const Mat4& view, const Mat4& projection,
-                                            Color tint, bool useTexture)
+                                            Color tint, bool useTexture, const float* pUvParams)
     {
         const Mat4 mvp = projection * view * model;
         const Mat4 normalMatrix = TransposeMat4(model.inverted());
@@ -160,6 +163,13 @@ namespace qci
             glUniform1i(cachedLocs.m_Texture0Loc, 0);
         if (cachedLocs.m_UseTextureLoc >= 0)
             glUniform1i(cachedLocs.m_UseTextureLoc, useTexture ? 1 : 0);
+        if (cachedLocs.m_UvParamsLoc >= 0)
+        {
+            if (pUvParams)
+                glUniform4fv(cachedLocs.m_UvParamsLoc, 1, pUvParams);
+            else
+                glUniform4f(cachedLocs.m_UvParamsLoc, 0.0f, 0.0f, 0.0f, 0.0f);
+        }
     }
 
     static const Shader* ResolveMaterialShader(const Material* pMaterial)
@@ -1940,7 +1950,7 @@ namespace qci
     {
         g_TextureFilter = mode;
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER,
-                        (mode == TEXTURE_FILTER_POINT) ? GL_NEAREST : GL_LINEAR);
+                        QuarkGLTexture::MinFilterForBoundTexture(mode == TEXTURE_FILTER_POINT));
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER,
                         (mode == TEXTURE_FILTER_POINT) ? GL_NEAREST : GL_LINEAR);
     }
@@ -1948,7 +1958,7 @@ namespace qci
     void QuarkGLRenderer::SetTextureFilter(TextureFilter filter)
     {
         const bool point = (filter == TEXTURE_FILTER_POINT);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, point ? GL_NEAREST : GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, QuarkGLTexture::MinFilterForBoundTexture(point));
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, point ? GL_NEAREST : GL_LINEAR);
     }
 
@@ -3085,12 +3095,7 @@ namespace qci
         for (int i = 0; i < model.meshCount; ++i)
         {
             Mesh& mesh = model.meshes[i];
-            if (mesh.vaoId)
-                glDeleteVertexArrays(1, &mesh.vaoId);
-            if (mesh.vboId)
-                glDeleteBuffers(1, &mesh.vboId);
-            if (mesh.eboId)
-                glDeleteBuffers(1, &mesh.eboId);
+            ReleaseMeshBuffers(mesh);
 
             delete[] mesh.vertices;
             delete[] mesh.texcoords;
@@ -3251,78 +3256,81 @@ namespace qci
         }
     }
 
-    void QuarkGLRenderer::UploadMesh(Mesh& mesh, bool dynamic)
+    void QuarkGLRenderer::BuildMeshVertexData(const Mesh& mesh, std::vector<float>& vVertexData)
     {
-        if (!mesh.vertices || mesh.vertexCount <= 0)
-            return;
-
-        ensure_mesh_tangents(mesh);
-
-        if (mesh.vaoId)
-            glDeleteVertexArrays(1, &mesh.vaoId);
-        if (mesh.vboId)
-            glDeleteBuffers(1, &mesh.vboId);
-        if (mesh.eboId)
-            glDeleteBuffers(1, &mesh.eboId);
-
-        glGenVertexArrays(1, &mesh.vaoId);
-        glGenBuffers(1, &mesh.vboId);
-
-        if (mesh.indices && mesh.triangleCount > 0)
-            glGenBuffers(1, &mesh.eboId);
-
-        std::vector<float> vVertexData;
-        vVertexData.reserve(mesh.vertexCount * 11);
+        vVertexData.clear();
+        vVertexData.reserve(static_cast<size_t>(mesh.vertexCount) * 11);
         for (int i = 0; i < mesh.vertexCount; ++i)
         {
-            vVertexData.push_back(mesh.vertices[i * 3 + 0]);
-            vVertexData.push_back(mesh.vertices[i * 3 + 1]);
-            vVertexData.push_back(mesh.vertices[i * 3 + 2]);
+            vVertexData.push_back(mesh.vertices ? mesh.vertices[i * 3 + 0] : 0.0f);
+            vVertexData.push_back(mesh.vertices ? mesh.vertices[i * 3 + 1] : 0.0f);
+            vVertexData.push_back(mesh.vertices ? mesh.vertices[i * 3 + 2] : 0.0f);
 
-            if (mesh.normals)
-            {
-                vVertexData.push_back(mesh.normals[i * 3 + 0]);
-                vVertexData.push_back(mesh.normals[i * 3 + 1]);
-                vVertexData.push_back(mesh.normals[i * 3 + 2]);
-            }
-            else
-            {
-                vVertexData.push_back(0.0f);
-                vVertexData.push_back(0.0f);
-                vVertexData.push_back(0.0f);
-            }
+            vVertexData.push_back(mesh.normals ? mesh.normals[i * 3 + 0] : 0.0f);
+            vVertexData.push_back(mesh.normals ? mesh.normals[i * 3 + 1] : 0.0f);
+            vVertexData.push_back(mesh.normals ? mesh.normals[i * 3 + 2] : 0.0f);
 
-            if (mesh.texcoords)
-            {
-                vVertexData.push_back(mesh.texcoords[i * 2 + 0]);
-                vVertexData.push_back(mesh.texcoords[i * 2 + 1]);
-            }
-            else
-            {
-                vVertexData.push_back(0.0f);
-                vVertexData.push_back(0.0f);
-            }
+            vVertexData.push_back(mesh.texcoords ? mesh.texcoords[i * 2 + 0] : 0.0f);
+            vVertexData.push_back(mesh.texcoords ? mesh.texcoords[i * 2 + 1] : 0.0f);
 
-            vVertexData.push_back(mesh.tangents[i * 3 + 0]);
-            vVertexData.push_back(mesh.tangents[i * 3 + 1]);
-            vVertexData.push_back(mesh.tangents[i * 3 + 2]);
+            vVertexData.push_back(mesh.tangents ? mesh.tangents[i * 3 + 0] : 1.0f);
+            vVertexData.push_back(mesh.tangents ? mesh.tangents[i * 3 + 1] : 0.0f);
+            vVertexData.push_back(mesh.tangents ? mesh.tangents[i * 3 + 2] : 0.0f);
         }
+    }
 
-        glBindVertexArray(mesh.vaoId);
+    void QuarkGLRenderer::BindMeshBuffers(Mesh& mesh, const std::vector<float>& vVertexData, bool dynamic)
+    {
+        const bool indexed = mesh.indices && mesh.triangleCount > 0;
+        const size_t vertexBytes = vVertexData.size() * sizeof(float);
+        const size_t indexBytes = indexed ? static_cast<size_t>(mesh.triangleCount) * 3 * sizeof(unsigned short) : 0;
+        const GLenum usage = dynamic ? GL_DYNAMIC_DRAW : GL_STATIC_DRAW;
 
-        glBindBuffer(GL_ARRAY_BUFFER, mesh.vboId);
-        glBufferData(GL_ARRAY_BUFFER,
-                     static_cast<GLsizei>(vVertexData.size() * sizeof(float)),
-                     vVertexData.data(),
-                     dynamic ? GL_DYNAMIC_DRAW : GL_STATIC_DRAW);
-
-        if (mesh.eboId)
+        auto createBuffers = [&](SGlMeshBuffers& buffers)
         {
-            glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, mesh.eboId);
-            glBufferData(GL_ELEMENT_ARRAY_BUFFER,
-                         static_cast<GLsizei>(mesh.triangleCount * 3 * sizeof(unsigned short)),
-                         mesh.indices, dynamic ? GL_DYNAMIC_DRAW : GL_STATIC_DRAW);
+            glGenBuffers(1, &buffers.m_VertexBuffer);
+            glBindBuffer(GL_ARRAY_BUFFER, buffers.m_VertexBuffer);
+            glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(vertexBytes), vVertexData.data(), usage);
+            if (indexed)
+            {
+                glGenBuffers(1, &buffers.m_IndexBuffer);
+                glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, buffers.m_IndexBuffer);
+                glBufferData(GL_ELEMENT_ARRAY_BUFFER, static_cast<GLsizeiptr>(indexBytes), mesh.indices, usage);
+            }
+        };
+
+        SGlMeshBuffers buffers{};
+        glBindVertexArray(mesh.vaoId);
+        if (dynamic)
+        {
+            createBuffers(buffers);
         }
+        else
+        {
+            uint64_t shareKey = HashMeshBytes(MESH_HASH_SEED, vVertexData.data(), vertexBytes);
+            shareKey = HashMeshBytes(shareKey, &indexBytes, sizeof(indexBytes));
+            if (indexed)
+            {
+                shareKey = HashMeshBytes(shareKey, mesh.indices, indexBytes);
+            }
+
+            const auto sharedIt = m_SharedMeshBuffers.find(shareKey);
+            if (sharedIt != m_SharedMeshBuffers.end())
+            {
+                ++sharedIt->second.m_RefCount;
+                buffers.m_VertexBuffer = sharedIt->second.m_VertexBuffer;
+                buffers.m_IndexBuffer = sharedIt->second.m_IndexBuffer;
+            }
+            else
+            {
+                createBuffers(buffers);
+                m_SharedMeshBuffers[shareKey] = SGlSharedMeshBuffers{buffers.m_VertexBuffer, buffers.m_IndexBuffer, 1};
+            }
+            buffers.m_ShareKey = shareKey;
+        }
+
+        glBindBuffer(GL_ARRAY_BUFFER, buffers.m_VertexBuffer);
+        glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, buffers.m_IndexBuffer);
 
         glEnableVertexAttribArray(0);
         glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 11 * sizeof(float), reinterpret_cast<void*>(0));
@@ -3337,7 +3345,68 @@ namespace qci
         glVertexAttribPointer(3, 3, GL_FLOAT, GL_FALSE, 11 * sizeof(float), reinterpret_cast<void*>(8 * sizeof(float)));
 
         glBindVertexArray(0);
-        TraceLog(LogLevel::Trace, "MESH", TextFormat("[OpenGL] Uploaded mesh to GPU (VAO: %u, VBO: %u, EBO: %u, %d vertices, %d triangles, dynamic: %s)", mesh.vaoId, mesh.vboId, mesh.eboId, mesh.vertexCount, mesh.triangleCount, dynamic ? "yes" : "no"));
+
+        mesh.vboId = buffers.m_VertexBuffer;
+        mesh.eboId = buffers.m_IndexBuffer;
+        m_MeshBuffersByVao[mesh.vaoId] = buffers;
+    }
+
+    void QuarkGLRenderer::ReleaseVertexArrayBuffers(GLuint vertexArray)
+    {
+        const auto it = m_MeshBuffersByVao.find(vertexArray);
+        if (it == m_MeshBuffersByVao.end())
+            return;
+
+        const SGlMeshBuffers buffers = it->second;
+        m_MeshBuffersByVao.erase(it);
+        if (buffers.m_ShareKey != 0)
+        {
+            const auto sharedIt = m_SharedMeshBuffers.find(buffers.m_ShareKey);
+            if (sharedIt == m_SharedMeshBuffers.end() || --sharedIt->second.m_RefCount > 0)
+                return;
+            m_SharedMeshBuffers.erase(sharedIt);
+        }
+
+        if (buffers.m_VertexBuffer)
+            glDeleteBuffers(1, &buffers.m_VertexBuffer);
+        if (buffers.m_IndexBuffer)
+            glDeleteBuffers(1, &buffers.m_IndexBuffer);
+    }
+
+    void QuarkGLRenderer::ReleaseMeshBuffers(Mesh& mesh)
+    {
+        if (mesh.vaoId && m_MeshBuffersByVao.find(mesh.vaoId) != m_MeshBuffersByVao.end())
+        {
+            ReleaseVertexArrayBuffers(mesh.vaoId);
+        }
+        else
+        {
+            if (mesh.vboId)
+                glDeleteBuffers(1, &mesh.vboId);
+            if (mesh.eboId)
+                glDeleteBuffers(1, &mesh.eboId);
+        }
+
+        if (mesh.vaoId)
+            glDeleteVertexArrays(1, &mesh.vaoId);
+
+        mesh.vaoId = 0;
+        mesh.vboId = 0;
+        mesh.eboId = 0;
+    }
+
+    void QuarkGLRenderer::UploadMesh(Mesh& mesh, bool dynamic)
+    {
+        if (!mesh.vertices || mesh.vertexCount <= 0)
+            return;
+
+        ensure_mesh_tangents(mesh);
+        ReleaseMeshBuffers(mesh);
+
+        std::vector<float> vVertexData;
+        BuildMeshVertexData(mesh, vVertexData);
+        glGenVertexArrays(1, &mesh.vaoId);
+        BindMeshBuffers(mesh, vVertexData, dynamic);
     }
 
     void QuarkGLRenderer::UpdateMeshBuffer(Mesh& mesh, int index, const void* pData, int dataSize, int offset)
@@ -3345,29 +3414,26 @@ namespace qci
         if (!pData || dataSize <= 0)
             return;
 
+        const auto buffersIt = m_MeshBuffersByVao.find(mesh.vaoId);
+        if (buffersIt != m_MeshBuffersByVao.end() && buffersIt->second.m_ShareKey != 0)
+        {
+            if (index != 0 && index != 1 && index != 2 && index != 6)
+                return;
+
+            ensure_mesh_tangents(mesh);
+            std::vector<float> vVertexData;
+            BuildMeshVertexData(mesh, vVertexData);
+            ReleaseVertexArrayBuffers(mesh.vaoId);
+            BindMeshBuffers(mesh, vVertexData, false);
+            return;
+        }
+
         if ((index == 0 || index == 1 || index == 2) && mesh.vboId)
         {
             ensure_mesh_tangents(mesh);
 
             std::vector<float> vVertexData;
-            vVertexData.reserve(mesh.vertexCount * 11);
-            for (int i = 0; i < mesh.vertexCount; ++i)
-            {
-                vVertexData.push_back(mesh.vertices ? mesh.vertices[i * 3 + 0] : 0.0f);
-                vVertexData.push_back(mesh.vertices ? mesh.vertices[i * 3 + 1] : 0.0f);
-                vVertexData.push_back(mesh.vertices ? mesh.vertices[i * 3 + 2] : 0.0f);
-
-                vVertexData.push_back(mesh.normals ? mesh.normals[i * 3 + 0] : 0.0f);
-                vVertexData.push_back(mesh.normals ? mesh.normals[i * 3 + 1] : 0.0f);
-                vVertexData.push_back(mesh.normals ? mesh.normals[i * 3 + 2] : 0.0f);
-
-                vVertexData.push_back(mesh.texcoords ? mesh.texcoords[i * 2 + 0] : 0.0f);
-                vVertexData.push_back(mesh.texcoords ? mesh.texcoords[i * 2 + 1] : 0.0f);
-
-                vVertexData.push_back(mesh.tangents ? mesh.tangents[i * 3 + 0] : 1.0f);
-                vVertexData.push_back(mesh.tangents ? mesh.tangents[i * 3 + 1] : 0.0f);
-                vVertexData.push_back(mesh.tangents ? mesh.tangents[i * 3 + 2] : 0.0f);
-            }
+            BuildMeshVertexData(mesh, vVertexData);
 
             glBindBuffer(GL_ARRAY_BUFFER, mesh.vboId);
             glBufferSubData(
@@ -3387,19 +3453,7 @@ namespace qci
 
     void QuarkGLRenderer::UnloadMesh(Mesh& mesh)
     {
-        if (mesh.vaoId)
-        {
-            TraceLog(LogLevel::Trace, "MESH", TextFormat("[OpenGL] Unloaded mesh from GPU (VAO: %u, VBO: %u, EBO: %u)", mesh.vaoId, mesh.vboId, mesh.eboId));
-            glDeleteVertexArrays(1, &mesh.vaoId);
-        }
-        if (mesh.vboId)
-            glDeleteBuffers(1, &mesh.vboId);
-        if (mesh.eboId)
-            glDeleteBuffers(1, &mesh.eboId);
-
-        mesh.vaoId = 0;
-        mesh.vboId = 0;
-        mesh.eboId = 0;
+        ReleaseMeshBuffers(mesh);
 
         delete[] mesh.vertices;
         mesh.vertices = nullptr;
@@ -3499,7 +3553,8 @@ namespace qci
         if (pCustomShader)
         {
             glUseProgram(pCustomShader->id);
-            ApplyMaterialShaderUniforms(*pCustomShader, transform, m_3D.m_ViewMatrix, m_3D.m_ProjectionMatrix, materialColor, hasTexture);
+            ApplyMaterialShaderUniforms(*pCustomShader, transform, m_3D.m_ViewMatrix, m_3D.m_ProjectionMatrix, materialColor, hasTexture,
+                                        material.params);
         }
         else
         {
@@ -3559,7 +3614,8 @@ namespace qci
             const GLint useInstancingLoc = GetGLShaderUniformCache(pCustomShader->id).m_UseInstancingLoc;
             if (useInstancingLoc >= 0)
             {
-                ApplyMaterialShaderUniforms(*pCustomShader, pTransforms[0], m_3D.m_ViewMatrix, m_3D.m_ProjectionMatrix, materialColor, hasTexture);
+                ApplyMaterialShaderUniforms(*pCustomShader, pTransforms[0], m_3D.m_ViewMatrix, m_3D.m_ProjectionMatrix, materialColor, hasTexture,
+                                            material.params);
                 glUniform1i(useInstancingLoc, 1);
 
                 glActiveTexture(GL_TEXTURE0);
@@ -3625,7 +3681,8 @@ namespace qci
             glBindVertexArray(mesh.vaoId);
             for (int i = 0; i < instances; ++i)
             {
-                ApplyMaterialShaderUniforms(*pCustomShader, pTransforms[i], m_3D.m_ViewMatrix, m_3D.m_ProjectionMatrix, materialColor, hasTexture);
+                ApplyMaterialShaderUniforms(*pCustomShader, pTransforms[i], m_3D.m_ViewMatrix, m_3D.m_ProjectionMatrix, materialColor, hasTexture,
+                                            material.params);
                 if (mesh.eboId)
                 {
                     glDrawElements(GL_TRIANGLES, static_cast<GLsizei>(mesh.triangleCount * 3), GL_UNSIGNED_SHORT, nullptr);
@@ -3687,7 +3744,7 @@ namespace qci
             {
                 glUseProgram(pCustomShader->id);
                 ApplyMaterialShaderUniforms(*pCustomShader, final, m_3D.m_ViewMatrix, m_3D.m_ProjectionMatrix,
-                                            materialColor, hasTexture);
+                                            materialColor, hasTexture, pMaterial ? pMaterial->params : nullptr);
             }
             else
             {
@@ -3767,7 +3824,7 @@ namespace qci
             {
                 glUseProgram(pCustomShader->id);
                 ApplyMaterialShaderUniforms(*pCustomShader, final, m_3D.m_ViewMatrix, m_3D.m_ProjectionMatrix,
-                                            combinedColor, hasTexture);
+                                            combinedColor, hasTexture, pMaterial ? pMaterial->params : nullptr);
             }
             else
             {
