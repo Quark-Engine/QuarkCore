@@ -229,12 +229,10 @@ namespace qci
         for (auto& [vertices, mesh] : m_GpuMeshes)
         {
             (void)vertices;
-            if (mesh.m_VertexBuffer != VK_NULL_HANDLE)
-                m_GpuAllocator.DestroyBuffer(mesh.m_VertexBuffer, mesh.m_VertexAllocation);
-            if (mesh.m_IndexBuffer != VK_NULL_HANDLE)
-                m_GpuAllocator.DestroyBuffer(mesh.m_IndexBuffer, mesh.m_IndexAllocation);
+            ReleaseGpuMeshBuffers(mesh);
         }
         m_GpuMeshes.clear();
+        ReleaseRetiredGpuMeshes(true);
         m_DynamicMeshes.clear();
 
         {
@@ -417,10 +415,14 @@ namespace qci
         }
 
         m_VkFrameManager.BeginFrame(m_CurrentFrame);
+        ++m_BegunFrameCount;
+        ReleaseRetiredGpuMeshes(false);
         if (m_p3DDummyBaseMapped != nullptr)
         {
             m_p3DDummyMapped = static_cast<char*>(m_p3DDummyBaseMapped) +
                               static_cast<size_t>(m_CurrentFrame) * VK_3D_UNIFORM_FRAME_STRIDE;
+            std::memcpy(static_cast<char*>(m_p3DDummyMapped) + 512,
+                        m_aShadowMatrixData.data(), sizeof(m_aShadowMatrixData));
         }
 
         VkResult result = m_VkFrameManager.AcquireNextImage(m_VkSwapChain.Get(), m_CurrentFrame, m_ImageIndex);

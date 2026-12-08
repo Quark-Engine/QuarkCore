@@ -76,7 +76,7 @@ namespace qci
     static constexpr size_t VK_MAX_VERTICES_PER_FRAME = VK_MAX_BATCH_VERTICES * 16;
     static constexpr size_t VK_MAX_INDICES_PER_FRAME = VK_MAX_BATCH_INDICES * 16;
     static constexpr VkDeviceSize VK_3D_UNIFORM_FRAME_STRIDE = 4096;
-    static constexpr size_t VK_MAX_INSTANCES_PER_FRAME = 4096;
+    static constexpr size_t VK_MAX_INSTANCES_PER_FRAME = 32768;
 
     struct VkInstanceTransformData
     {
@@ -150,6 +150,12 @@ namespace qci
         VkBuffer m_IndexBuffer = VK_NULL_HANDLE;
         VmaAllocation m_IndexAllocation = VK_NULL_HANDLE;
         uint32_t m_IndexCount = 0;
+    };
+
+    struct SRetiredGpuMesh
+    {
+        VkGpuMeshData m_Mesh;
+        uint64_t m_FrameNumber = 0;
     };
 
     struct VkLight3D
@@ -444,6 +450,8 @@ namespace qci
         void CreateWhiteTexture();
         bool UploadStaticGpuMesh(const Mesh& mesh);
         void DestroyStaticGpuMesh(const Mesh& mesh);
+        void ReleaseGpuMeshBuffers(VkGpuMeshData& gpuMesh);
+        void ReleaseRetiredGpuMeshes(bool releaseAll);
 
         bool AllocateTextureDescriptorSet(VkDescriptorSet& outSet);
         bool Allocate3DDescriptorSet(VkDescriptorSet& outSet, VkDescriptorPool& outPool);
@@ -631,12 +639,15 @@ namespace qci
         VmaAllocation m_3DDummyAllocation = VK_NULL_HANDLE;
         void* m_p3DDummyBaseMapped = nullptr;
         void* m_p3DDummyMapped = nullptr;
+        std::array<float, 128> m_aShadowMatrixData{};
         VkBuffer m_3DInstanceBuffer = VK_NULL_HANDLE;
         VmaAllocation m_3DInstanceAllocation = VK_NULL_HANDLE;
         void* m_p3DInstanceMapped = nullptr;
         std::vector<VkInstanceTransformData> m_vFrameInstanceTransforms;
         QuarkVkGpuAllocator m_GpuAllocator;
         std::unordered_map<const float*, VkGpuMeshData> m_GpuMeshes;
+        std::vector<SRetiredGpuMesh> m_vRetiredGpuMeshes;
+        uint64_t m_BegunFrameCount = 0;
         std::unordered_set<const float*> m_DynamicMeshes;
 
         std::array<VkFrameData, VK_MAX_FRAMES_IN_FLIGHT> m_aFrames{};

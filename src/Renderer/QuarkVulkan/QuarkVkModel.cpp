@@ -571,12 +571,7 @@ namespace qci
             mesh.triangleCount = 0;
         ensure_mesh_tangents(mesh);
 
-        if (m_GpuMeshes.find(mesh.vertices) != m_GpuMeshes.end())
-        {
-            if (m_Device != VK_NULL_HANDLE)
-                vkDeviceWaitIdle(m_Device);
-            DestroyStaticGpuMesh(mesh);
-        }
+        DestroyStaticGpuMesh(mesh);
         if (dynamic)
         {
             m_DynamicMeshes.insert(mesh.vertices);
@@ -601,9 +596,8 @@ namespace qci
         }
 
         const bool hadStaticGpuMesh = m_GpuMeshes.find(mesh.vertices) != m_GpuMeshes.end();
-        if (hadStaticGpuMesh && m_Device != VK_NULL_HANDLE)
+        if (hadStaticGpuMesh)
         {
-            vkDeviceWaitIdle(m_Device);
             DestroyStaticGpuMesh(mesh);
         }
 
@@ -650,10 +644,6 @@ namespace qci
 
     void QuarkVkRenderer::UnloadMesh(Mesh& mesh)
     {
-        if (m_GpuMeshes.find(mesh.vertices) != m_GpuMeshes.end() && m_Device != VK_NULL_HANDLE)
-        {
-            vkDeviceWaitIdle(m_Device);
-        }
         DestroyStaticGpuMesh(mesh);
         m_DynamicMeshes.erase(mesh.vertices);
         TraceLog(LogLevel::Trace, "MESH", TextFormat("[Vulkan] Unloaded mesh (%d vertices, %d triangles)", mesh.vertexCount, mesh.triangleCount));
@@ -870,11 +860,40 @@ namespace qci
         const auto it = m_GpuMeshes.find(mesh.vertices);
         if (it == m_GpuMeshes.end())
             return;
-        if (it->second.m_VertexBuffer != VK_NULL_HANDLE)
-            m_GpuAllocator.DestroyBuffer(it->second.m_VertexBuffer, it->second.m_VertexAllocation);
-        if (it->second.m_IndexBuffer != VK_NULL_HANDLE)
-            m_GpuAllocator.DestroyBuffer(it->second.m_IndexBuffer, it->second.m_IndexAllocation);
+        m_vRetiredGpuMeshes.push_back(SRetiredGpuMesh{it->second, m_BegunFrameCount});
         m_GpuMeshes.erase(it);
+    }
+
+    void QuarkVkRenderer::ReleaseGpuMeshBuffers(VkGpuMeshData& gpuMesh)
+    {
+        if (gpuMesh.m_VertexBuffer != VK_NULL_HANDLE)
+        {
+            m_GpuAllocator.DestroyBuffer(gpuMesh.m_VertexBuffer, gpuMesh.m_VertexAllocation);
+            gpuMesh.m_VertexBuffer = VK_NULL_HANDLE;
+        }
+        if (gpuMesh.m_IndexBuffer != VK_NULL_HANDLE)
+        {
+            m_GpuAllocator.DestroyBuffer(gpuMesh.m_IndexBuffer, gpuMesh.m_IndexAllocation);
+            gpuMesh.m_IndexBuffer = VK_NULL_HANDLE;
+        }
+    }
+
+    void QuarkVkRenderer::ReleaseRetiredGpuMeshes(bool releaseAll)
+    {
+        size_t keptCount = 0;
+        for (SRetiredGpuMesh& retired : m_vRetiredGpuMeshes)
+        {
+            const bool frameCompleted = retired.m_FrameNumber + VK_MAX_FRAMES_IN_FLIGHT <= m_BegunFrameCount;
+            if (releaseAll || frameCompleted)
+            {
+                ReleaseGpuMeshBuffers(retired.m_Mesh);
+            }
+            else
+            {
+                m_vRetiredGpuMeshes[keptCount++] = retired;
+            }
+        }
+        m_vRetiredGpuMeshes.resize(keptCount);
     }
 
     void QuarkVkRenderer::DrawMesh(const Mesh& mesh, const Material& material, const Mat4& transform)
@@ -1124,12 +1143,17 @@ namespace qci
                 baseItem.m_GpuIndexBuffer = gpuMeshIt->second.m_IndexBuffer;
                 baseItem.m_aMaterialColor = normalizedColor;
 
-                if (m_3DInstanceBuffer != VK_NULL_HANDLE &&
-                    m_vFrameInstanceTransforms.size() + static_cast<size_t>(instances) <= VK_MAX_INSTANCES_PER_FRAME)
+                const size_t freeInstanceSlots = m_vFrameInstanceTransforms.size() < VK_MAX_INSTANCES_PER_FRAME
+                                                     ? VK_MAX_INSTANCES_PER_FRAME - m_vFrameInstanceTransforms.size()
+                                                     : 0;
+                const int bufferedInstances = m_3DInstanceBuffer != VK_NULL_HANDLE
+                                                  ? static_cast<int>(std::min(freeInstanceSlots, static_cast<size_t>(instances)))
+                                                  : 0;
+                if (bufferedInstances > 1)
                 {
                     const uint32_t localStart = static_cast<uint32_t>(m_vFrameInstanceTransforms.size());
-                    m_vFrameInstanceTransforms.reserve(m_vFrameInstanceTransforms.size() + static_cast<size_t>(instances));
-                    for (int i = 0; i < instances; ++i)
+                    m_vFrameInstanceTransforms.reserve(m_vFrameInstanceTransforms.size() + static_cast<size_t>(bufferedInstances));
+                    for (int i = 0; i < bufferedInstances; ++i)
                     {
                         const Mat4 finalTransform = m_CurrentMatrix * pTransforms[i];
                         const Mat4 mvp = viewProj * finalTransform;
@@ -1138,15 +1162,16 @@ namespace qci
                         std::memcpy(instData.m_aModel, finalTransform.m, sizeof(instData.m_aModel));
                         m_vFrameInstanceTransforms.push_back(instData);
                     }
-                    baseItem.m_UseInstanceBuffer = true;
-                    baseItem.m_InstanceCount = static_cast<uint32_t>(instances);
-                    baseItem.m_FirstInstance = static_cast<uint32_t>(m_CurrentFrame * VK_MAX_INSTANCES_PER_FRAME) + localStart;
-                    pDrawItems->push_back(baseItem);
-                    return;
+                    Vk3DDrawItem instancedItem = baseItem;
+                    instancedItem.m_UseInstanceBuffer = true;
+                    instancedItem.m_InstanceCount = static_cast<uint32_t>(bufferedInstances);
+                    instancedItem.m_FirstInstance = static_cast<uint32_t>(m_CurrentFrame * VK_MAX_INSTANCES_PER_FRAME) + localStart;
+                    pDrawItems->push_back(instancedItem);
                 }
+                const int firstUnbuffered = bufferedInstances > 1 ? bufferedInstances : 0;
 
-                pDrawItems->reserve(pDrawItems->size() + static_cast<size_t>(instances));
-                for (int i = 0; i < instances; ++i)
+                pDrawItems->reserve(pDrawItems->size() + static_cast<size_t>(instances - firstUnbuffered));
+                for (int i = firstUnbuffered; i < instances; ++i)
                 {
                     const Mat4 finalTransform = m_CurrentMatrix * pTransforms[i];
                     baseItem.m_Model = finalTransform;

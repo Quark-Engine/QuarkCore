@@ -508,12 +508,14 @@ namespace qci
         int index = -1;
         if (indexOf("lightViews", index) && index >= 0 && index < 4 && bytes >= sizeof(float) * 16)
         {
+            std::memcpy(m_aShadowMatrixData.data() + static_cast<size_t>(index) * 16, pData, sizeof(float) * 16);
             std::memcpy(static_cast<char*>(m_p3DDummyMapped) + 512 + static_cast<size_t>(index) * 64,
                         pData, sizeof(float) * 16);
             return;
         }
         if (indexOf("lightProjections", index) && index >= 0 && index < 4 && bytes >= sizeof(float) * 16)
         {
+            std::memcpy(m_aShadowMatrixData.data() + static_cast<size_t>(index + 4) * 16, pData, sizeof(float) * 16);
             std::memcpy(static_cast<char*>(m_p3DDummyMapped) + 512 + static_cast<size_t>(index + 4) * 64,
                         pData, sizeof(float) * 16);
             return;
