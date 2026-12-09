@@ -561,9 +561,14 @@ namespace qci
             pLightData[8] = pF[0];
             pLightData[9] = pF[1];
             pLightData[10] = pF[2];
-            pLightData[11] = bytes >= sizeof(float) * 4 ? pF[3] : 1.0f;
             m_ViewPos = Vec3{pF[0], pF[1], pF[2]};
-            m_ViewPosW = pLightData[11];
+            return;
+        }
+        if (name == "shadowBias" && bytes >= sizeof(float))
+        {
+            float* pLightData = static_cast<float*>(static_cast<void*>(static_cast<char*>(m_p3DDummyMapped) + 1024));
+            m_ShadowBias = *static_cast<const float*>(pData);
+            pLightData[11] = m_ShadowBias;
             return;
         }
 

@@ -736,7 +736,7 @@ namespace qci
         Mat4 m_ViewMatrix = Mat4::identity();
         Mat4 m_ProjectionMatrix = Mat4::identity();
         Vec3 m_ViewPos{2.0f, 4.0f, 6.0f};
-        float m_ViewPosW = 1.0f;
+        float m_ShadowBias = 0.0f;
         std::array<float, 4> m_aAmbient{0.1f, 0.1f, 0.1f, 1.0f};
         std::array<float, 4> m_aPostParams{1.05f, 1.0f, 0.25f, 1.0f};
         std::array<float, 4> m_aEmissionParams{};

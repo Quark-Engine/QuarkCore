@@ -1050,7 +1050,7 @@ namespace qci
         }
 
         const Mat4 normalTransform = Mat4Transpose(finalTransform.inverted());
-        auto transformVertex = [&](int vertexIndex, Color color)
+        auto transformVertex = [&](int vertexIndex, Color vertexColor)
         {
             const Vec4 localPosition{
                 mesh.vertices[vertexIndex * 3 + 0],
@@ -1099,10 +1099,10 @@ namespace qci
                 clip.w,
                 texCoordU,
                 texCoordV,
-                NormalizeColorComponent(color.r),
-                NormalizeColorComponent(color.g),
-                NormalizeColorComponent(color.b),
-                NormalizeColorComponent(color.a),
+                NormalizeColorComponent(baseColor.r) * NormalizeColorComponent(vertexColor.r),
+                NormalizeColorComponent(baseColor.g) * NormalizeColorComponent(vertexColor.g),
+                NormalizeColorComponent(baseColor.b) * NormalizeColorComponent(vertexColor.b),
+                NormalizeColorComponent(baseColor.a) * NormalizeColorComponent(vertexColor.a),
                 normal.x,
                 normal.y,
                 normal.z,
@@ -1122,9 +1122,7 @@ namespace qci
                                      for (size_t vIdx = begin; vIdx < end; ++vIdx)
                                      {
                                          const int vertexIndex = static_cast<int>(vIdx);
-                                         const Color vertexColor = MultiplyColor(baseColor,
-                                                                                 ReadVertexColor(mesh, vertexIndex, WHITE));
-                                         pDstVertices[vIdx] = transformVertex(vertexIndex, vertexColor);
+                                         pDstVertices[vIdx] = transformVertex(vertexIndex, ReadVertexColor(mesh, vertexIndex, WHITE));
                                      }
                                  });
 

@@ -2261,7 +2261,7 @@ namespace qci
             pLightData[8] = m_ViewPos.x;
             pLightData[9] = m_ViewPos.y;
             pLightData[10] = m_ViewPos.z;
-            pLightData[11] = m_ViewPosW;
+            pLightData[11] = m_ShadowBias;
             for (int lightIndex = 0; lightIndex < 4; ++lightIndex)
             {
                 const VkLight3D& light = m_aLights[static_cast<size_t>(lightIndex)];
