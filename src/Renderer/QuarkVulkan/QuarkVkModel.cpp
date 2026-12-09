@@ -888,17 +888,20 @@ namespace qci
         m_vRetiredGpuMeshes.resize(keptCount);
 
         size_t keptBatchCount = 0;
-        for (SMeshUploadBatch& batch : m_vSubmittedMeshUploads)
+        for (size_t i = 0; i < m_vSubmittedMeshUploads.size(); ++i)
         {
+            SMeshUploadBatch& batch = m_vSubmittedMeshUploads[i];
             const bool frameCompleted = batch.m_FrameNumber + VK_MAX_FRAMES_IN_FLIGHT <= m_BegunFrameCount;
             if (releaseAll || frameCompleted)
             {
                 ReleaseMeshUploadBatch(batch);
+                continue;
             }
-            else
+            if (keptBatchCount != i)
             {
-                m_vSubmittedMeshUploads[keptBatchCount++] = std::move(batch);
+                m_vSubmittedMeshUploads[keptBatchCount] = std::move(batch);
             }
+            ++keptBatchCount;
         }
         m_vSubmittedMeshUploads.resize(keptBatchCount);
     }
