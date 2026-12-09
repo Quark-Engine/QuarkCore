@@ -6,7 +6,7 @@
 
 namespace qci
 {
-    static constexpr uint64_t MESH_HASH_SEED = 1469598103934665603ull;
+    static constexpr uint64_t MESH_HASH_SEED = 14695981039346656037ull;
 
     inline uint64_t HashMeshBytes(uint64_t hash, const void* pData, size_t size)
     {
