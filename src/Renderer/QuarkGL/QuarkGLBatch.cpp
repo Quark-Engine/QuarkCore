@@ -122,7 +122,16 @@ namespace qci
         glBindBuffer(GL_ARRAY_BUFFER, m_Vbo);
         glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(m_vBatchVertices.size() * sizeof(BatchVertex)),
                      m_vBatchVertices.data(), GL_DYNAMIC_DRAW);
+        const GLboolean cullFaceEnabled = glIsEnabled(GL_CULL_FACE);
+        if (cullFaceEnabled)
+        {
+            glDisable(GL_CULL_FACE);
+        }
         glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(m_vBatchVertices.size()));
+        if (cullFaceEnabled)
+        {
+            glEnable(GL_CULL_FACE);
+        }
         RecordDebugRenderDraw(m_vBatchVertices.size());
 
         m_vBatchVertices.clear();
