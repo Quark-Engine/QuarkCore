@@ -1139,17 +1139,6 @@ namespace qci
             return;
         }
 
-        ID3D11ShaderResourceView* pShaderResource = m_pResources->ShaderResource(texture.m_Id);
-        if (!pShaderResource)
-        {
-            return;
-        }
-
-        if (!m_vQueued3DDraws.empty())
-        {
-            Flush3DBatch();
-        }
-
         const float radians = rotation * 3.14159265359f / 180.0f;
         const float cosine = std::cos(radians);
         const float sine = std::sin(radians);
@@ -1170,6 +1159,35 @@ namespace qci
                 {destination.width - origin.x, destination.height - origin.y},
                 {-origin.x, destination.height - origin.y}};
         const Vec2 aUv[] = {{u0, v0}, {u1, v0}, {u1, v1}, {u0, v1}};
+        Vec2 aPositions[4];
+        for (int index = 0; index < 4; ++index)
+        {
+            aPositions[index] = {destination.x + aLocal[index].x * cosine - aLocal[index].y * sine,
+                                 destination.y + aLocal[index].x * sine + aLocal[index].y * cosine};
+        }
+        DrawTextureVertices(texture, aPositions, aUv, tint);
+    }
+
+    void D3D11CommandContext::DrawTextureVertices(const ITexture& texture, const Vec2* pPositions,
+                                                  const Vec2* pTexCoords, Color tint)
+    {
+        if (!m_pContext || !m_pPipeline || !m_pResources || !texture.IsValid() || !pPositions || !pTexCoords ||
+            m_ActiveWidth <= 0 || m_ActiveHeight <= 0)
+        {
+            return;
+        }
+
+        ID3D11ShaderResourceView* pShaderResource = m_pResources->ShaderResource(texture.m_Id);
+        if (!pShaderResource)
+        {
+            return;
+        }
+
+        if (!m_vQueued3DDraws.empty())
+        {
+            Flush3DBatch();
+        }
+
         const float aColor[] =
             {
                 tint.r / 255.0f,
@@ -1188,9 +1206,7 @@ namespace qci
             for (int index = 0; index < 6; ++index)
             {
                 const int vertexIndex = aIndices[index];
-                const float rotatedX = aLocal[vertexIndex].x * cosine - aLocal[vertexIndex].y * sine;
-                const float rotatedY = aLocal[vertexIndex].x * sine + aLocal[vertexIndex].y * cosine;
-                Vec2 position{destination.x + rotatedX, destination.y + rotatedY};
+                Vec2 position = pPositions[vertexIndex];
                 if (m_Camera2DActive)
                 {
                     position = GetWorldToScreen2D(position, m_Camera2D);
@@ -1203,8 +1219,8 @@ namespace qci
                     1.0f - position.y / m_ActiveHeight * 2.0f;
                 if (m_ShaderOverride.m_TexCoordOffset != 0xFFFFFFFFu)
                 {
-                    pVertex[m_ShaderOverride.m_TexCoordOffset / sizeof(float)] = aUv[vertexIndex].x;
-                    pVertex[m_ShaderOverride.m_TexCoordOffset / sizeof(float) + 1] = aUv[vertexIndex].y;
+                    pVertex[m_ShaderOverride.m_TexCoordOffset / sizeof(float)] = pTexCoords[vertexIndex].x;
+                    pVertex[m_ShaderOverride.m_TexCoordOffset / sizeof(float) + 1] = pTexCoords[vertexIndex].y;
                 }
                 if (m_ShaderOverride.m_ColorOffset != 0xFFFFFFFFu)
                 {
@@ -1232,9 +1248,7 @@ namespace qci
         BatchVertex aBatch[4]{};
         for (int index = 0; index < 4; ++index)
         {
-            const float rotatedX = aLocal[index].x * cosine - aLocal[index].y * sine;
-            const float rotatedY = aLocal[index].x * sine + aLocal[index].y * cosine;
-            Vec2 position{destination.x + rotatedX, destination.y + rotatedY};
+            Vec2 position = pPositions[index];
             if (m_Camera2DActive && !m_DrawingDebugOverlay)
             {
                 position = GetWorldToScreen2D(position, m_Camera2D);
@@ -1242,8 +1256,8 @@ namespace qci
 
             aBatch[index].m_X = position.x;
             aBatch[index].m_Y = position.y;
-            aBatch[index].m_U = aUv[index].x;
-            aBatch[index].m_V = aUv[index].y;
+            aBatch[index].m_U = pTexCoords[index].x;
+            aBatch[index].m_V = pTexCoords[index].y;
             std::memcpy(&aBatch[index].m_R, aColor, sizeof(aColor));
         }
         BatchQuad(aBatch, pShaderResource);

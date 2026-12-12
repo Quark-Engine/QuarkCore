@@ -2434,6 +2434,15 @@ QCAPI void DrawTexture(const Texture2D& texture, float x, float y, Color tint = 
 QCAPI void DrawTexturePro(Texture2D texture, Rectangle source, Rectangle dest, Vec2 origin, float rotation, Color tint = WHITE);
 
 /**
+ * @brief Draw an arbitrary textured quad.
+ * @param texture Texture to draw.
+ * @param pPositions Four screen positions in order, forming two triangles (0,1,2) and (0,2,3).
+ * @param pTexCoords Four normalized texture coordinates matching pPositions.
+ * @param tint Tint color.
+ */
+QCAPI void DrawTextureQuad(Texture2D texture, const Vec2* pPositions, const Vec2* pTexCoords, Color tint = WHITE);
+
+/**
  * @brief Get the default font.
  *
  * @return Default font object.

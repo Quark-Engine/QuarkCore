@@ -3712,6 +3712,15 @@ namespace qci
         }
     }
 
+    void QuarkD3D11Renderer::DrawTextureQuad(ITexture texture, const Vec2* pPositions, const Vec2* pTexCoords,
+                                             Color tint)
+    {
+        if (isTextureValid(texture))
+        {
+            m_Commands.DrawTextureVertices(texture, pPositions, pTexCoords, tint);
+        }
+    }
+
     void QuarkD3D11Renderer::DrawTextureTiled(ITexture texture, float scale, Vec2 offset, Color tint)
     {
         if (!isTextureValid(texture) || scale <= 0.0f)

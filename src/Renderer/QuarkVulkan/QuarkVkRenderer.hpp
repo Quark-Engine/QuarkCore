@@ -289,6 +289,7 @@ namespace qci
         void DrawTexturePro(ITexture texture, Rectangle source, Rectangle dest, Vec2 origin, float rotation, Color tint) override;
         void DrawTextureTiled(ITexture texture, float scale, Vec2 offset, Color tint) override;
         void DrawTextureNPatch(ITexture texture, NPatchInfo nPatchInfo, Rectangle dest, Vec2 origin, float rotation, Color tint) override;
+        void DrawTextureQuad(ITexture texture, const Vec2* pPositions, const Vec2* pTexCoords, Color tint) override;
         ITexture LoadTexture(const char* pFilePath) override;
         ITexture LoadTextureFromImage(const Image& image) override;
         ITexture LoadTextureCubemap(const unsigned char* pRgbaFaces, int faceSize) override;
@@ -562,6 +563,13 @@ namespace qci
                                float r, float g, float b, float a,
                                float u0 = 0.f, float v0 = 0.f,
                                float u1 = 1.f, float v1 = 1.f);
+        void AppendQuadToBatch(std::vector<VkBatchVertex>& vVertices,
+                               std::vector<uint32_t>& vIndices,
+                               std::vector<VkDrawItem>& vDrawItems,
+                               VkDescriptorSet ds,
+                               const Vec2* pPositions,
+                               const Vec2* pTexCoords,
+                               float r, float g, float b, float a);
 
         void AppendQuad(VkDescriptorSet ds,
                         float x0, float y0,
@@ -571,6 +579,8 @@ namespace qci
                         float r, float g, float b, float a,
                         float u0 = 0.f, float v0 = 0.f,
                         float u1 = 1.f, float v1 = 1.f);
+        void AppendQuad(VkDescriptorSet ds, const Vec2* pPositions, const Vec2* pTexCoords,
+                        float r, float g, float b, float a);
 
         bool RecordCommandBuffer(VkCommandBuffer cmd, uint32_t imageIndex);
 

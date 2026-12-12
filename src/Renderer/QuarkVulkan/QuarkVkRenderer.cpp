@@ -2161,16 +2161,26 @@ namespace qci
         float u0, float v0,
         float u1, float v1)
     {
-        const Vec2 p0 = ApplyCameraTransform(Vec2{x0, y0});
-        const Vec2 p1 = ApplyCameraTransform(Vec2{x1, y1});
-        const Vec2 p2 = ApplyCameraTransform(Vec2{x2, y2});
-        const Vec2 p3 = ApplyCameraTransform(Vec2{x3, y3});
+        const Vec2 aPositions[4] = {{x0, y0}, {x1, y1}, {x2, y2}, {x3, y3}};
+        const Vec2 aTexCoords[4] = {{u0, v0}, {u1, v0}, {u1, v1}, {u0, v1}};
+        AppendQuadToBatch(vVertices, vIndices, vDrawItems, ds, aPositions, aTexCoords, r, g, b, a);
+    }
 
+    void QuarkVkRenderer::AppendQuadToBatch(
+        std::vector<VkBatchVertex>& vVertices,
+        std::vector<uint32_t>& vIndices,
+        std::vector<VkDrawItem>& vDrawItems,
+        VkDescriptorSet ds,
+        const Vec2* pPositions,
+        const Vec2* pTexCoords,
+        float r, float g, float b, float a)
+    {
         const uint32_t base = static_cast<uint32_t>(vVertices.size());
-        vVertices.push_back({p0.x, p0.y, u0, v0, r, g, b, a});
-        vVertices.push_back({p1.x, p1.y, u1, v0, r, g, b, a});
-        vVertices.push_back({p2.x, p2.y, u1, v1, r, g, b, a});
-        vVertices.push_back({p3.x, p3.y, u0, v1, r, g, b, a});
+        for (int index = 0; index < 4; ++index)
+        {
+            const Vec2 position = ApplyCameraTransform(pPositions[index]);
+            vVertices.push_back({position.x, position.y, pTexCoords[index].x, pTexCoords[index].y, r, g, b, a});
+        }
 
         const uint32_t firstIndex = static_cast<uint32_t>(vIndices.size());
         vIndices.push_back(base + 0);
@@ -2211,21 +2221,26 @@ namespace qci
         float r, float g, float b, float a,
         float u0, float v0, float u1, float v1)
     {
+        const Vec2 aPositions[4] = {{x0, y0}, {x1, y1}, {x2, y2}, {x3, y3}};
+        const Vec2 aTexCoords[4] = {{u0, v0}, {u1, v0}, {u1, v1}, {u0, v1}};
+        AppendQuad(ds, aPositions, aTexCoords, r, g, b, a);
+    }
+
+    void QuarkVkRenderer::AppendQuad(VkDescriptorSet ds, const Vec2* pPositions, const Vec2* pTexCoords,
+                                     float r, float g, float b, float a)
+    {
         if (m_ActiveRenderTargetId != 0)
         {
             auto itRt = m_RenderTargets.find(m_ActiveRenderTargetId);
             if (itRt != m_RenderTargets.end())
             {
                 AppendQuadToBatch(itRt->second.m_vVertices, itRt->second.m_vIndices,
-                                  itRt->second.m_vDrawItems, ds,
-                                  x0, y0, x1, y1, x2, y2, x3, y3,
-                                  r, g, b, a, u0, v0, u1, v1);
+                                  itRt->second.m_vDrawItems, ds, pPositions, pTexCoords, r, g, b, a);
                 return;
             }
         }
-        AppendQuadToBatch(m_vBatchVertices, m_vBatchIndices, m_vBatchDrawItems, ds,
-                          x0, y0, x1, y1, x2, y2, x3, y3,
-                          r, g, b, a, u0, v0, u1, v1);
+        AppendQuadToBatch(m_vBatchVertices, m_vBatchIndices, m_vBatchDrawItems, ds, pPositions, pTexCoords,
+                          r, g, b, a);
     }
 
     bool QuarkVkRenderer::RecordCommandBuffer(VkCommandBuffer cmd, uint32_t imageIndex)

@@ -116,6 +116,7 @@ namespace qci
         void DrawTexturePro(ITexture, Rectangle, Rectangle, Vec2, float, Color) override;
         void DrawTextureTiled(ITexture, float, Vec2, Color) override;
         void DrawTextureNPatch(ITexture, NPatchInfo, Rectangle, Vec2, float, Color) override;
+        void DrawTextureQuad(ITexture texture, const Vec2* pPositions, const Vec2* pTexCoords, Color tint) override;
         ITexture LoadTexture(const char*) override;
         ITexture LoadTextureFromImage(const Image& image) override;
         ITexture LoadTextureCubemap(const unsigned char* pRgbaFaces, int faceSize) override;

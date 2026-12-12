@@ -149,6 +149,17 @@ namespace qci
                    u0, v0, u1, v1);
     }
 
+    void QuarkVkRenderer::DrawTextureQuad(ITexture texture, const Vec2* pPositions, const Vec2* pTexCoords, Color tint)
+    {
+        const VkTextureData* pTex = m_VkResources.Get(texture.m_Id);
+        if (pTex == nullptr || pPositions == nullptr || pTexCoords == nullptr)
+        {
+            return;
+        }
+        AppendQuad(pTex->m_DescriptorSet, pPositions, pTexCoords, NormalizeColorComponent(tint.r),
+                   NormalizeColorComponent(tint.g), NormalizeColorComponent(tint.b), NormalizeColorComponent(tint.a));
+    }
+
     void QuarkVkRenderer::DrawTextureTiled(ITexture texture, float scale, Vec2 offset, Color tint)
     {
         const VkTextureData* pTex = m_VkResources.Get(texture.m_Id);

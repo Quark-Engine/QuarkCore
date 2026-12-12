@@ -809,6 +809,21 @@ namespace qci
         PushVertex({v[3].x, v[3].y, u0, v1, n[0], n[1], n[2], n[3]});
     }
 
+    void QuarkGLRenderer::DrawTextureQuad(ITexture t, const Vec2* pPositions, const Vec2* pTexCoords, Color tint)
+    {
+        if (!t.m_Id || !pPositions || !pTexCoords)
+            return;
+        EnsureBatchTexture(t.m_Id);
+
+        auto n = ToNormColor(tint);
+        static constexpr int A_INDICES[6] = {0, 1, 2, 0, 2, 3};
+        for (int index : A_INDICES)
+        {
+            PushVertex({pPositions[index].x, pPositions[index].y, pTexCoords[index].x, pTexCoords[index].y,
+                        n[0], n[1], n[2], n[3]});
+        }
+    }
+
     void QuarkGLRenderer::DrawTextureTiled(ITexture t, float scale, Vec2 off, Color tint)
     {
         if (!t.m_Id)

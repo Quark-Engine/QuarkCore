@@ -4649,6 +4649,12 @@ void DrawTexturePro(Texture2D tex, Rectangle src, Rectangle dst, Vec2 origin, fl
     gRenderer.DrawTexturePro(it, src, dst, origin, rot, tint);
 }
 
+void DrawTextureQuad(Texture2D tex, const Vec2* pPositions, const Vec2* pTexCoords, Color tint)
+{
+    ITexture it{tex.id, tex.width, tex.height, tex.mipmaps, tex.format, tex.valid};
+    gRenderer.DrawTextureQuad(it, pPositions, pTexCoords, tint);
+}
+
 void DrawTextureTiled(Texture2D tex, float scale, Vec2 offset, Color tint)
 {
     ITexture it{tex.id, tex.width, tex.height, tex.mipmaps, tex.format, tex.valid};
