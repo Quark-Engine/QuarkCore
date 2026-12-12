@@ -10,6 +10,9 @@
 #if defined(QC_ENABLE_D3D11)
 #include "Renderer/QuarkDX11/QuarkD3D11Renderer.hpp"
 #endif
+#if defined(QC_ENABLE_D3D12)
+#include "Renderer/QuarkDX12/QuarkD3D12Renderer.hpp"
+#endif
 #include "QuarkInternal.hpp"
 
 #include <SDL3/SDL.h>
@@ -79,6 +82,9 @@ QuarkVkRenderer gVkRenderer;
 #endif
 #if defined(QC_ENABLE_D3D11)
 QuarkD3D11Renderer gD3D11Renderer;
+#endif
+#if defined(QC_ENABLE_D3D12)
+CD3D12Renderer gD3D12Renderer;
 #endif
 qci::IRenderer* g_pRenderer = nullptr;
 RendererType gCurrentBackend = RendererType::Auto;
@@ -190,6 +196,8 @@ const char* RendererTypeToString(RendererType rendererType)
         return "Vulkan";
     case RendererType::D3D11:
         return "Direct3D 11";
+    case RendererType::D3D12:
+        return "Direct3D 12";
     default:
         return "Unknown";
     }
@@ -259,6 +267,37 @@ static bool InitD3D11Backend(int width, int height, const char* pTitle)
     if (g_Win.m_VsyncSet)
         gRenderer.SetVSync(g_Win.m_Vsync);
     gCurrentBackend = RendererType::D3D11;
+    g_Win.m_PendingConfigFlags = 0u;
+    return true;
+}
+#endif
+
+#if defined(QC_ENABLE_D3D12)
+static bool InitD3D12Backend(int width, int height, const char* pTitle)
+{
+    TraceLog(LogLevel::Info, "RENDERER", "Backend selected: Direct3D 12");
+
+    g_Win.m_pWindow = SDL_CreateWindow(pTitle, width, height, BuildWindowFlags(SDL_WINDOW_RESIZABLE));
+    if (!g_Win.m_pWindow)
+        throw std::runtime_error(std::string("SDL_CreateWindow failed: ") + SDL_GetError());
+    ApplyPlatformDarkWindowBackground(g_Win.m_pWindow);
+
+    int pixelW = width;
+    int pixelH = height;
+    SDL_GetWindowSizeInPixels(g_Win.m_pWindow, &pixelW, &pixelH);
+    if (pixelW <= 0 || pixelH <= 0)
+    {
+        pixelW = width;
+        pixelH = height;
+    }
+
+    g_pRenderer = &gD3D12Renderer;
+    gD3D12Renderer.SetGpuPreference(g_RequestedGpuPreference);
+    gRenderer.Init(g_Win.m_pWindow, pixelW, pixelH);
+    gRenderer.SetTargetFPS(g_Win.m_TargetFps);
+    if (g_Win.m_VsyncSet)
+        gRenderer.SetVSync(g_Win.m_Vsync);
+    gCurrentBackend = RendererType::D3D12;
     g_Win.m_PendingConfigFlags = 0u;
     return true;
 }
@@ -614,6 +653,9 @@ void SetMSAASamples(int samples)
 #if defined(QC_ENABLE_D3D11)
     gD3D11Renderer.SetMSAASamples(gRequestedMSAASamples);
 #endif
+#if defined(QC_ENABLE_D3D12)
+    gD3D12Renderer.SetMSAASamples(gRequestedMSAASamples);
+#endif
 }
 
 void SetGpuPreference(int preference)
@@ -626,6 +668,9 @@ void SetGpuPreference(int preference)
 #endif
 #if defined(QC_ENABLE_D3D11)
     gD3D11Renderer.SetGpuPreference(g_RequestedGpuPreference);
+#endif
+#if defined(QC_ENABLE_D3D12)
+    gD3D12Renderer.SetGpuPreference(g_RequestedGpuPreference);
 #endif
 }
 
@@ -644,6 +689,10 @@ const char* GetRendererGpuName()
 #if defined(QC_ENABLE_D3D11)
     case RendererType::D3D11:
         return gD3D11Renderer.GetGpuName().c_str();
+#endif
+#if defined(QC_ENABLE_D3D12)
+    case RendererType::D3D12:
+        return gD3D12Renderer.GetGpuName().c_str();
 #endif
     default:
         return "";
@@ -753,6 +802,15 @@ void InitWindow(int width, int height, const char* pTitle, RendererType renderer
 #endif
     };
 
+    auto initD3D12 = [&]()
+    {
+#if defined(QC_ENABLE_D3D12)
+        InitD3D12Backend(width, height, pTitle);
+#else
+        throw std::runtime_error("QuarkCore was built without D3D12 support");
+#endif
+    };
+
     try
     {
         if (rendererType == RendererType::Auto)
@@ -785,6 +843,10 @@ void InitWindow(int width, int height, const char* pTitle, RendererType renderer
         else if (rendererType == RendererType::D3D11)
         {
             initD3D11();
+        }
+        else if (rendererType == RendererType::D3D12)
+        {
+            initD3D12();
         }
     }
     catch (const std::exception& ex)
@@ -1010,6 +1072,98 @@ void SetD3D11RenderCallback(D3D11RenderCallback callback)
 D3D11RenderCallback GetD3D11RenderCallback()
 {
     return s_pfnD3D11RenderCallback;
+}
+#endif
+
+#if defined(QC_ENABLE_D3D12)
+static CD3D12Renderer* GetD3D12Renderer()
+{
+    if (!g_pRenderer || g_pRenderer->GetType() != RendererType::D3D12)
+    {
+        return nullptr;
+    }
+    return &gD3D12Renderer;
+}
+
+ID3D12Device* GetD3D12Device()
+{
+    if (CD3D12Renderer* pRenderer = GetD3D12Renderer())
+    {
+        return pRenderer->GetD3D12Device();
+    }
+    return nullptr;
+}
+
+ID3D12CommandQueue* GetD3D12CommandQueue()
+{
+    if (CD3D12Renderer* pRenderer = GetD3D12Renderer())
+    {
+        return pRenderer->GetD3D12CommandQueue();
+    }
+    return nullptr;
+}
+
+ID3D12DescriptorHeap* GetD3D12ShaderResourceHeap()
+{
+    if (CD3D12Renderer* pRenderer = GetD3D12Renderer())
+    {
+        return pRenderer->GetD3D12ShaderResourceHeap();
+    }
+    return nullptr;
+}
+
+bool AllocateD3D12ShaderResourceDescriptor(uint64_t* pCpuHandle, uint64_t* pGpuHandle)
+{
+    CD3D12Renderer* pRenderer = GetD3D12Renderer();
+    if (!pRenderer || !pCpuHandle || !pGpuHandle)
+    {
+        return false;
+    }
+    D3D12_CPU_DESCRIPTOR_HANDLE cpu{};
+    D3D12_GPU_DESCRIPTOR_HANDLE gpu{};
+    if (!pRenderer->AllocateD3D12ShaderResourceDescriptor(&cpu, &gpu))
+    {
+        return false;
+    }
+    *pCpuHandle = static_cast<uint64_t>(cpu.ptr);
+    *pGpuHandle = gpu.ptr;
+    return true;
+}
+
+void FreeD3D12ShaderResourceDescriptor(uint64_t cpuHandle)
+{
+    if (CD3D12Renderer* pRenderer = GetD3D12Renderer())
+    {
+        D3D12_CPU_DESCRIPTOR_HANDLE cpu{};
+        cpu.ptr = static_cast<SIZE_T>(cpuHandle);
+        pRenderer->FreeD3D12ShaderResourceDescriptor(cpu);
+    }
+}
+
+uint64_t GetD3D12TextureGpuDescriptor(uint32_t textureId)
+{
+    if (CD3D12Renderer* pRenderer = GetD3D12Renderer())
+    {
+        return pRenderer->GetD3D12TextureGpuDescriptor(textureId);
+    }
+    return 0;
+}
+
+int GetD3D12FramesInFlight()
+{
+    return static_cast<int>(qci::D3D12_FRAMES_IN_FLIGHT);
+}
+
+static D3D12RenderCallback s_pfnD3D12RenderCallback = nullptr;
+
+void SetD3D12RenderCallback(D3D12RenderCallback pfnCallback)
+{
+    s_pfnD3D12RenderCallback = pfnCallback;
+}
+
+D3D12RenderCallback GetD3D12RenderCallback()
+{
+    return s_pfnD3D12RenderCallback;
 }
 #endif
 
@@ -3713,7 +3867,9 @@ void EndDrawing()
 #else
                                  ? "VK"
 #endif
-                                 : backend == RendererType::D3D11 ? "D3D11" : "Renderer";
+                                 : backend == RendererType::D3D11 ? "D3D11"
+                                 : backend == RendererType::D3D12 ? "D3D12"
+                                                                  : "Renderer";
 
         std::snprintf(line, sizeof(line), "%s Verts: %llu", pPrefix,
                       static_cast<unsigned long long>(gPreviousDebugRenderStats.m_Vertices));

@@ -53,6 +53,12 @@ struct ID3D11Device;
 struct ID3D11DeviceContext;
 struct ID3D11ShaderResourceView;
 #endif
+#if defined(QC_ENABLE_D3D12)
+struct ID3D12Device;
+struct ID3D12CommandQueue;
+struct ID3D12DescriptorHeap;
+struct ID3D12GraphicsCommandList;
+#endif
 /**
  * @brief Renderer type enumeration.
  */
@@ -61,7 +67,8 @@ enum class RendererType
     Auto,
     OpenGL,
     Vulkan,
-    D3D11
+    D3D11,
+    D3D12
 };
 
 /**
@@ -654,7 +661,7 @@ QCAPI void MemFree(void* pPtr);
  * @brief Set the requested multisample anti-aliasing sample count (2, 4 or 8; other values disable MSAA).
  *
  * For OpenGL, call this before InitWindow because the sample count is part of the window's pixel format.
- * Vulkan and D3D11 can also apply the setting after initialization.
+ * Vulkan, D3D11 and D3D12 can also apply the setting after initialization.
  *
  * @param samples Requested sample count.
  */
@@ -813,6 +820,62 @@ QCAPI void SetD3D11RenderCallback(D3D11RenderCallback pfnCallback);
  * @return Registered callback, or nullptr if none is set.
  */
 QCAPI D3D11RenderCallback GetD3D11RenderCallback();
+#endif
+
+#if defined(QC_ENABLE_D3D12)
+/**
+ * @brief Get the active D3D12 device.
+ * @return D3D12 device, or nullptr if unavailable.
+ */
+QCAPI ID3D12Device* GetD3D12Device();
+/**
+ * @brief Get the D3D12 direct command queue used by the renderer.
+ * @return Command queue, or nullptr if unavailable.
+ */
+QCAPI ID3D12CommandQueue* GetD3D12CommandQueue();
+/**
+ * @brief Get the shader-visible CBV/SRV/UAV descriptor heap bound while the renderer records.
+ * @return Descriptor heap, or nullptr if unavailable.
+ */
+QCAPI ID3D12DescriptorHeap* GetD3D12ShaderResourceHeap();
+/**
+ * @brief Allocate one descriptor from the shader-visible heap for external use.
+ * @param pCpuHandle Receives the CPU descriptor handle value.
+ * @param pGpuHandle Receives the GPU descriptor handle value.
+ * @return True if a descriptor was allocated.
+ */
+QCAPI bool AllocateD3D12ShaderResourceDescriptor(uint64_t* pCpuHandle, uint64_t* pGpuHandle);
+/**
+ * @brief Release a descriptor allocated with AllocateD3D12ShaderResourceDescriptor.
+ * @param cpuHandle CPU descriptor handle value returned by the allocation.
+ */
+QCAPI void FreeD3D12ShaderResourceDescriptor(uint64_t cpuHandle);
+/**
+ * @brief Get the GPU descriptor handle of a texture's shader resource view.
+ * @param textureId QuarkCore texture identifier.
+ * @return GPU descriptor handle value, or 0 if the texture is unavailable.
+ */
+QCAPI uint64_t GetD3D12TextureGpuDescriptor(uint32_t textureId);
+/**
+ * @brief Get the number of frames the D3D12 renderer keeps in flight.
+ * @return Frames in flight.
+ */
+QCAPI int GetD3D12FramesInFlight();
+
+using D3D12RenderCallback = void (*)(ID3D12GraphicsCommandList* pCommandList);
+/**
+ * @brief Set a callback invoked before the D3D12 frame is presented.
+ *
+ * The command list targets the resolved back buffer without a depth-stencil view.
+ *
+ * @param pfnCallback Callback function, or nullptr to clear it.
+ */
+QCAPI void SetD3D12RenderCallback(D3D12RenderCallback pfnCallback);
+/**
+ * @brief Get the currently registered D3D12 render callback.
+ * @return Registered callback, or nullptr if none is set.
+ */
+QCAPI D3D12RenderCallback GetD3D12RenderCallback();
 #endif
 
 using NativeEventCallback = void (*)(const SDL_Event* pEvent);

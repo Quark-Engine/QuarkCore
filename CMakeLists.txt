@@ -1059,6 +1059,13 @@ if(WIN32)
         src/Renderer/QuarkDX11/QuarkD3D11Pipeline.cpp
         src/Renderer/QuarkDX11/QuarkD3D11CommandContext.cpp
         src/Renderer/QuarkDX11/QuarkD3D11ShaderCompiler.cpp
+        src/Renderer/QuarkDX12/QuarkD3D12Renderer.cpp
+        src/Renderer/QuarkDX12/QuarkD3D12Device.cpp
+        src/Renderer/QuarkDX12/QuarkD3D12SwapChain.cpp
+        src/Renderer/QuarkDX12/QuarkD3D12Resources.cpp
+        src/Renderer/QuarkDX12/QuarkD3D12Pipeline.cpp
+        src/Renderer/QuarkDX12/QuarkD3D12CommandContext.cpp
+        src/Renderer/QuarkDX12/QuarkD3D12ShaderCompiler.cpp
     )
 endif()
 if(WIN32)
@@ -1087,8 +1094,8 @@ target_compile_definitions(QuarkCore-Combined PRIVATE
 )
 target_compile_definitions(QuarkCore-Combined INTERFACE QC_ENABLE_OPENGL QC_ENABLE_VULKAN)
 if(WIN32)
-    target_compile_definitions(QuarkCore-Combined PRIVATE QC_ENABLE_D3D11)
-    target_compile_definitions(QuarkCore-Combined INTERFACE QC_ENABLE_D3D11)
+    target_compile_definitions(QuarkCore-Combined PRIVATE QC_ENABLE_D3D11 QC_ENABLE_D3D12)
+    target_compile_definitions(QuarkCore-Combined INTERFACE QC_ENABLE_D3D11 QC_ENABLE_D3D12)
     if(MINGW)
         target_link_libraries(QuarkCore-Combined PUBLIC
             MinGW::d3d11 MinGW::dxgi MinGW::d3dcompiler MinGW::dxguid)
