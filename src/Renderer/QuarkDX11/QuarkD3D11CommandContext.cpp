@@ -1061,11 +1061,18 @@ namespace qci
             Flush3DBatch();
         }
 
-        const Vec2 aPoints[3] =
+        Vec2 aPoints[3] = {v1, v2, v3};
+        for (Vec2& point : aPoints)
+        {
+            if (m_Transform2DActive)
             {
-                m_Camera2DActive ? GetWorldToScreen2D(v1, m_Camera2D) : v1,
-                m_Camera2DActive ? GetWorldToScreen2D(v2, m_Camera2D) : v2,
-                m_Camera2DActive ? GetWorldToScreen2D(v3, m_Camera2D) : v3};
+                point = ApplyTransform2D(m_Transform2D, point);
+            }
+            if (m_Camera2DActive)
+            {
+                point = GetWorldToScreen2D(point, m_Camera2D);
+            }
+        }
 
         if (m_ShaderOverride.Active())
         {
@@ -1207,6 +1214,10 @@ namespace qci
             {
                 const int vertexIndex = aIndices[index];
                 Vec2 position = pPositions[vertexIndex];
+                if (m_Transform2DActive)
+                {
+                    position = ApplyTransform2D(m_Transform2D, position);
+                }
                 if (m_Camera2DActive)
                 {
                     position = GetWorldToScreen2D(position, m_Camera2D);
@@ -1249,6 +1260,10 @@ namespace qci
         for (int index = 0; index < 4; ++index)
         {
             Vec2 position = pPositions[index];
+            if (m_Transform2DActive && !m_DrawingDebugOverlay)
+            {
+                position = ApplyTransform2D(m_Transform2D, position);
+            }
             if (m_Camera2DActive && !m_DrawingDebugOverlay)
             {
                 position = GetWorldToScreen2D(position, m_Camera2D);
@@ -1399,6 +1414,7 @@ namespace qci
             const float aBlendFactor[] = {0.0f, 0.0f, 0.0f, 0.0f};
             m_pContext->OMSetBlendState(m_pActiveBlendState, aBlendFactor, 0xFFFFFFFF);
         }
+        m_pPipeline->BindStencil(m_pContext);
 
         ID3D11ShaderResourceView* pBoundSRV = nullptr;
         for (const DrawItem& item : m_vBatchDrawItems)
@@ -1562,6 +1578,7 @@ namespace qci
         m_pContext->OMSetDepthStencilState(m_pPipeline->DepthStencilDisabledState(), 0);
         ID3D11BlendState* pBlend = m_pActiveBlendState ? m_pActiveBlendState : m_pPipeline->Blend();
         m_pContext->OMSetBlendState(pBlend, aBlendFactor, 0xFFFFFFFF);
+        m_pPipeline->BindStencil(m_pContext);
     }
 
     void D3D11CommandContext::BeginTextureMode(const IRenderTexture& target)

@@ -243,8 +243,8 @@ namespace qci
 
         glGenRenderbuffers(1, &target.m_DepthId);
         glBindRenderbuffer(GL_RENDERBUFFER, target.m_DepthId);
-        glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT24, width, height);
-        glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, target.m_DepthId);
+        glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH24_STENCIL8, width, height);
+        glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_RENDERBUFFER, target.m_DepthId);
         glBindFramebuffer(GL_FRAMEBUFFER, 0);
 
         target.m_Texture.m_Width = width;

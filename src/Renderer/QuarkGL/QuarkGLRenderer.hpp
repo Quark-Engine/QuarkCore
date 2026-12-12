@@ -139,6 +139,10 @@ namespace qci
         void SetTextureWrap(uint32_t textureId, int wrap) override;
         void BeginScissorMode(int x, int y, int width, int height) override;
         void EndScissorMode() override;
+        void BeginStencilMode(int reference, int compareMask, int writeMask, bool colorWrite) override;
+        void EndStencilMode() override;
+        void BeginSoftClipMode(Rectangle rect, float softnessX, float softnessY) override;
+        void EndSoftClipMode() override;
         void SetBlendMode(int mode) override;
 
         IFont LoadFont(const char* pFilePath, int fontSize,
@@ -172,6 +176,8 @@ namespace qci
 
         void BeginMode2D(const Camera2D& camera) override;
         void EndMode2D() override;
+        void BeginTransform2D(const Mat4& transform) override;
+        void EndTransform2D() override;
         void BeginMode3D(const Camera3D& camera) override;
         void EndMode3D() override;
         Camera2D GetCamera2D() const override

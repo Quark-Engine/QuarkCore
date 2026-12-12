@@ -117,6 +117,11 @@ namespace qci
         }
         void BeginMode2D(const Camera2D& camera);
         void EndMode2D();
+        void SetTransform2D(const Mat4& transform, bool active)
+        {
+            m_Transform2D = transform;
+            m_Transform2DActive = active;
+        }
         Camera2D GetCamera2D() const
         {
             return m_Camera2D;
@@ -236,6 +241,8 @@ namespace qci
         int m_ActiveWidth = 0;
         int m_ActiveHeight = 0;
         Camera2D m_Camera2D{};
+        bool m_Transform2DActive = false;
+        Mat4 m_Transform2D = Mat4::identity();
         bool m_Camera2DActive = false;
         ShaderOverride m_ShaderOverride{};
 

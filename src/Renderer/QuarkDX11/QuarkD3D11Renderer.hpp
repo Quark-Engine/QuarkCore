@@ -174,6 +174,8 @@ namespace qci
 
         void BeginMode2D(const Camera2D& camera) override;
         void EndMode2D() override;
+        void BeginTransform2D(const Mat4& transform) override;
+        void EndTransform2D() override;
         Camera2D GetCamera2D() const override
         {
             return m_Commands.GetCamera2D();
@@ -211,6 +213,10 @@ namespace qci
         void SetTextureWrap(int wrap) override;
         void BeginScissorMode(int x, int y, int width, int height) override;
         void EndScissorMode() override;
+        void BeginStencilMode(int reference, int compareMask, int writeMask, bool colorWrite) override;
+        void EndStencilMode() override;
+        void BeginSoftClipMode(Rectangle rect, float softnessX, float softnessY) override;
+        void EndSoftClipMode() override;
         void SetBlendMode(int mode) override;
         RendererType GetType() const override
         {

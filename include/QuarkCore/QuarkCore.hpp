@@ -1831,6 +1831,35 @@ QCAPI void BeginScissorMode(int x, int y, int width, int height);
  */
 QCAPI void EndScissorMode(void);
 /**
+ * @brief Begin drawing with a stencil test and stencil write.
+ * A pixel passes when (reference & compareMask) == (stencil & compareMask); a passing pixel stores
+ * reference & writeMask into the stencil bits selected by writeMask. Fragments with zero alpha are discarded,
+ * so a textured draw writes the stencil only where its texture is visible.
+ * @param reference Stencil reference value (0-255).
+ * @param compareMask Stencil bits compared by the test; 0 lets every pixel pass.
+ * @param writeMask Stencil bits written by passing pixels; 0 leaves the stencil unchanged.
+ * @param colorWrite Whether passing pixels also write color.
+ */
+QCAPI void BeginStencilMode(int reference, int compareMask, int writeMask, bool colorWrite);
+/**
+ * @brief End the current stencil mode.
+ */
+QCAPI void EndStencilMode(void);
+/**
+ * @brief Begin fading 2D drawing toward the edges of a rectangle.
+ * A pixel's alpha is multiplied by clamp(distance to the nearer left or right edge / softnessX, 0, 1)
+ * and by the same factor for the top and bottom edges with softnessY. A softness of 0 on an axis makes that
+ * axis a hard edge. Pixels outside the rectangle get alpha 0. Only built-in 2D shaders apply the fade.
+ * @param rect Rectangle in render-target pixels, after the 2D camera, like BeginScissorMode.
+ * @param softnessX Fade width in pixels at the left and right edges.
+ * @param softnessY Fade width in pixels at the top and bottom edges.
+ */
+QCAPI void BeginSoftClipMode(Rectangle rect, float softnessX, float softnessY);
+/**
+ * @brief End the current soft clip mode.
+ */
+QCAPI void EndSoftClipMode(void);
+/**
  * @brief Set the filtering mode for a texture.
  * @param texture Texture to configure.
  * @param filter Texture filter identifier.
@@ -3057,6 +3086,18 @@ QCAPI void BeginMode2D(const Camera2D& camera);
  * @brief End the active 2D camera mode.
  */
 QCAPI void EndMode2D();
+/**
+ * @brief Begin transforming 2D drawing by a matrix.
+ * Every 2D vertex position (x, y, 0) is multiplied by the matrix before the active 2D camera is applied,
+ * so shapes, textures and text can be skewed or mirrored. Scissor rectangles are not transformed.
+ * A new call replaces the current matrix.
+ * @param transform Matrix applied to 2D vertex positions; only its X and Y rows are used.
+ */
+QCAPI void BeginTransform2D(const Mat4& transform);
+/**
+ * @brief End the current 2D transform.
+ */
+QCAPI void EndTransform2D(void);
 
 /**
  * @brief Begin drawing to render texture.

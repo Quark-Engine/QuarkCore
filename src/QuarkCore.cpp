@@ -362,6 +362,7 @@ static bool InitOpenGLBackend(int width, int height, const char* pTitle)
 #endif
     SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
     SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 24);
+    SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE, 8);
     SDL_GL_SetAttribute(SDL_GL_MULTISAMPLEBUFFERS, gRequestedMSAASamples > 1 ? 1 : 0);
     SDL_GL_SetAttribute(SDL_GL_MULTISAMPLESAMPLES, gRequestedMSAASamples > 1 ? gRequestedMSAASamples : 0);
 
@@ -1921,6 +1922,38 @@ void EndScissorMode(void)
     if (g_pRenderer)
     {
         gRenderer.EndScissorMode();
+    }
+}
+
+void BeginStencilMode(int reference, int compareMask, int writeMask, bool colorWrite)
+{
+    if (g_pRenderer)
+    {
+        gRenderer.BeginStencilMode(reference & 0xFF, compareMask & 0xFF, writeMask & 0xFF, colorWrite);
+    }
+}
+
+void EndStencilMode(void)
+{
+    if (g_pRenderer)
+    {
+        gRenderer.EndStencilMode();
+    }
+}
+
+void BeginSoftClipMode(Rectangle rect, float softnessX, float softnessY)
+{
+    if (g_pRenderer)
+    {
+        gRenderer.BeginSoftClipMode(rect, std::max(0.0f, softnessX), std::max(0.0f, softnessY));
+    }
+}
+
+void EndSoftClipMode(void)
+{
+    if (g_pRenderer)
+    {
+        gRenderer.EndSoftClipMode();
     }
 }
 
@@ -4946,15 +4979,12 @@ Image GenImageFontAtlas(const GlyphInfo* pGlyphs, Rectangle** ppGlyphRecs, int g
         *ppGlyphRecs = new Rectangle[glyphCount]();
 
     int maxW = 1, maxH = 1;
-    size_t totalArea = 0;
     for (int i = 0; i < glyphCount; ++i)
     {
         if (pGlyphs[i].image.data && pGlyphs[i].image.width > 0 && pGlyphs[i].image.height > 0)
         {
-            const int w = pGlyphs[i].image.width, h = pGlyphs[i].image.height;
-            maxW = std::max(maxW, w);
-            maxH = std::max(maxH, h);
-            totalArea += static_cast<size_t>(w + padding) * (h + padding);
+            maxW = std::max(maxW, pGlyphs[i].image.width);
+            maxH = std::max(maxH, pGlyphs[i].image.height);
         }
     }
 
@@ -6225,6 +6255,17 @@ void BeginMode2D(const Camera2D& camera)
 void EndMode2D()
 {
     gRenderer.EndMode2D();
+}
+
+void BeginTransform2D(const Mat4& transform)
+{
+    EnsureInitialized();
+    gRenderer.BeginTransform2D(transform);
+}
+
+void EndTransform2D(void)
+{
+    gRenderer.EndTransform2D();
 }
 
 Camera2D GetCamera2D()

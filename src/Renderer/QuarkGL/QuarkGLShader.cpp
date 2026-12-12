@@ -16,6 +16,7 @@ namespace qci
 
         out vec2 vUV;
         out vec4 vColor;
+        out vec2 vScreenPosition;
 
         uniform vec2 uScreenSize;
 
@@ -25,6 +26,7 @@ namespace qci
             gl_Position = vec4(ndc, 0.0, 1.0);
             vUV = aUV;
             vColor = aColor;
+            vScreenPosition = aPos;
         }
     )";
 
@@ -33,13 +35,25 @@ namespace qci
 
         in vec2 vUV;
         in vec4 vColor;
+        in vec2 vScreenPosition;
 
         out vec4 FragColor;
 
         uniform sampler2D uTexture;
+        uniform vec4 uSoftClipRect;
+        uniform vec3 uSoftClipParams;
 
         void main() {
             FragColor = texture(uTexture, vUV) * vColor;
+            if (uSoftClipParams.z > 0.5) {
+                vec2 inside = min(vScreenPosition - uSoftClipRect.xy, uSoftClipRect.zw - vScreenPosition);
+                float fadeX = uSoftClipParams.x > 0.0 ? clamp(inside.x / uSoftClipParams.x, 0.0, 1.0) : step(0.0, inside.x);
+                float fadeY = uSoftClipParams.y > 0.0 ? clamp(inside.y / uSoftClipParams.y, 0.0, 1.0) : step(0.0, inside.y);
+                FragColor.a *= fadeX * fadeY;
+            }
+            if (FragColor.a <= 0.001) {
+                discard;
+            }
         }
     )";
 

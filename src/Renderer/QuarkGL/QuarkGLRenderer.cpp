@@ -577,6 +577,7 @@ namespace qci
 
     void QuarkGLRenderer::ClearBackground(Color c)
     {
+        FlushBatch();
         m_Device.ClearBackground(c);
     }
 
@@ -2022,6 +2023,37 @@ namespace qci
         glDisable(GL_SCISSOR_TEST);
     }
 
+    void QuarkGLRenderer::BeginStencilMode(int reference, int compareMask, int writeMask, bool colorWrite)
+    {
+        FlushBatch();
+        glEnable(GL_STENCIL_TEST);
+        glStencilFunc(GL_EQUAL, reference, static_cast<GLuint>(compareMask));
+        glStencilMask(static_cast<GLuint>(writeMask));
+        glStencilOp(GL_KEEP, GL_KEEP, GL_REPLACE);
+        const GLboolean colorMask = colorWrite ? GL_TRUE : GL_FALSE;
+        glColorMask(colorMask, colorMask, colorMask, colorMask);
+    }
+
+    void QuarkGLRenderer::BeginSoftClipMode(Rectangle rect, float softnessX, float softnessY)
+    {
+        FlushBatch();
+        m_Batch.SetSoftClip(rect, softnessX, softnessY, true);
+    }
+
+    void QuarkGLRenderer::EndSoftClipMode()
+    {
+        FlushBatch();
+        m_Batch.SetSoftClip(Rectangle{}, 0.0f, 0.0f, false);
+    }
+
+    void QuarkGLRenderer::EndStencilMode()
+    {
+        FlushBatch();
+        glDisable(GL_STENCIL_TEST);
+        glStencilMask(0xFF);
+        glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+    }
+
     void QuarkGLRenderer::SetBlendMode(int mode)
     {
         m_Batch.Flush();
@@ -2062,6 +2094,16 @@ namespace qci
     {
         m_Camera2DActive = false;
         m_Batch.SetCamera(m_Camera2D, false);
+    }
+
+    void QuarkGLRenderer::BeginTransform2D(const Mat4& transform)
+    {
+        m_Batch.SetTransform2D(transform, true);
+    }
+
+    void QuarkGLRenderer::EndTransform2D()
+    {
+        m_Batch.SetTransform2D(Mat4::identity(), false);
     }
 
     void QuarkGLRenderer::BeginMode3D(const Camera3D& camera)

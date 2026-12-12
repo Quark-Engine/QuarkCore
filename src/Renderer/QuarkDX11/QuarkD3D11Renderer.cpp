@@ -325,6 +325,30 @@ namespace qci
         m_Pipeline.SetScissorEnabled(false);
     }
 
+    void QuarkD3D11Renderer::BeginStencilMode(int reference, int compareMask, int writeMask, bool colorWrite)
+    {
+        m_Commands.FlushBatch();
+        m_Pipeline.SetStencilState(reference, compareMask, writeMask, colorWrite);
+    }
+
+    void QuarkD3D11Renderer::BeginSoftClipMode(Rectangle rect, float softnessX, float softnessY)
+    {
+        m_Commands.FlushBatch();
+        m_Pipeline.SetSoftClip(m_Device.Context(), rect, softnessX, softnessY, true);
+    }
+
+    void QuarkD3D11Renderer::EndSoftClipMode()
+    {
+        m_Commands.FlushBatch();
+        m_Pipeline.SetSoftClip(m_Device.Context(), Rectangle{}, 0.0f, 0.0f, false);
+    }
+
+    void QuarkD3D11Renderer::EndStencilMode()
+    {
+        m_Commands.FlushBatch();
+        m_Pipeline.ClearStencilState();
+    }
+
     void QuarkD3D11Renderer::SetBlendMode(int mode)
     {
         if (!m_Device.Get())
@@ -3807,6 +3831,16 @@ namespace qci
     void QuarkD3D11Renderer::EndMode2D()
     {
         m_Commands.EndMode2D();
+    }
+
+    void QuarkD3D11Renderer::BeginTransform2D(const Mat4& transform)
+    {
+        m_Commands.SetTransform2D(transform, true);
+    }
+
+    void QuarkD3D11Renderer::EndTransform2D()
+    {
+        m_Commands.SetTransform2D(Mat4::identity(), false);
     }
 
     void QuarkD3D11Renderer::BeginTextureMode(IRenderTexture target)

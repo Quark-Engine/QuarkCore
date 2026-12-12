@@ -26,22 +26,38 @@ namespace qci
             layout(location = 2) in vec4 aColor;
             layout(location = 0) out vec2 vTexCoord;
             layout(location = 1) out vec4 vColor;
+            layout(location = 2) out vec2 vScreenPosition;
             void main() {
                 vec2 ndc = (aPosition / screen.screenSize) * 2.0 - 1.0;
                 gl_Position = vec4(ndc.x, ndc.y, 0.0, 1.0);
                 vTexCoord = aTexCoord;
                 vColor = aColor;
+                vScreenPosition = aPosition;
             }
         )glsl";
 
         const char* s_pRuntime2DFragmentShader = R"glsl(
             #version 450
             layout(set = 0, binding = 0) uniform sampler2D texture0;
+            layout(push_constant) uniform SoftClipData {
+                layout(offset = 16) vec4 rect;
+                vec4 params;
+            } softClip;
             layout(location = 0) in vec2 vTexCoord;
             layout(location = 1) in vec4 vColor;
+            layout(location = 2) in vec2 vScreenPosition;
             layout(location = 0) out vec4 outColor;
             void main() {
                 outColor = texture(texture0, vTexCoord) * vColor;
+                if (softClip.params.z > 0.5) {
+                    vec2 inside = min(vScreenPosition - softClip.rect.xy, softClip.rect.zw - vScreenPosition);
+                    float fadeX = softClip.params.x > 0.0 ? clamp(inside.x / softClip.params.x, 0.0, 1.0) : step(0.0, inside.x);
+                    float fadeY = softClip.params.y > 0.0 ? clamp(inside.y / softClip.params.y, 0.0, 1.0) : step(0.0, inside.y);
+                    outColor.a *= fadeX * fadeY;
+                }
+                if (outColor.a <= 0.001) {
+                    discard;
+                }
             }
         )glsl";
 
@@ -263,17 +279,20 @@ namespace qci
 
         if (m_Layout2D == VK_NULL_HANDLE)
         {
-            VkPushConstantRange pushConstantRange{};
-            pushConstantRange.stageFlags = VK_SHADER_STAGE_VERTEX_BIT;
-            pushConstantRange.offset = 0;
-            pushConstantRange.size = sizeof(VkPushConstants2D);
+            std::array<VkPushConstantRange, 2> aPushConstantRanges{};
+            aPushConstantRanges[0].stageFlags = VK_SHADER_STAGE_VERTEX_BIT;
+            aPushConstantRanges[0].offset = 0;
+            aPushConstantRanges[0].size = sizeof(VkPushConstants2D);
+            aPushConstantRanges[1].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+            aPushConstantRanges[1].offset = VK_SOFT_CLIP_PUSH_OFFSET;
+            aPushConstantRanges[1].size = sizeof(VkSoftClipPushConstants);
 
             VkPipelineLayoutCreateInfo layoutInfo{};
             layoutInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
             layoutInfo.setLayoutCount = 1;
             layoutInfo.pSetLayouts = &m_TextureSetLayout;
-            layoutInfo.pushConstantRangeCount = 1;
-            layoutInfo.pPushConstantRanges = &pushConstantRange;
+            layoutInfo.pushConstantRangeCount = static_cast<uint32_t>(aPushConstantRanges.size());
+            layoutInfo.pPushConstantRanges = aPushConstantRanges.data();
 
             if (vkCreatePipelineLayout(m_Device, &layoutInfo, nullptr, &m_Layout2D) != VK_SUCCESS)
             {
@@ -324,10 +343,13 @@ namespace qci
 
         m_Pipeline2D = Create2DPipeline(renderPass, VK_NULL_HANDLE, VK_NULL_HANDLE, BLEND_ALPHA);
         m_Pipeline2DAdditive = Create2DPipeline(renderPass, VK_NULL_HANDLE, VK_NULL_HANDLE, BLEND_ADDITIVE);
+        m_Pipeline2DNoColor = Create2DPipeline(renderPass, VK_NULL_HANDLE, VK_NULL_HANDLE, BLEND_ALPHA, false);
         if (offscreenRenderPass != VK_NULL_HANDLE)
         {
             m_OffscreenPipeline2D = Create2DPipeline(offscreenRenderPass, VK_NULL_HANDLE, VK_NULL_HANDLE, BLEND_ALPHA);
             m_OffscreenPipeline2DAdditive = Create2DPipeline(offscreenRenderPass, VK_NULL_HANDLE, VK_NULL_HANDLE, BLEND_ADDITIVE);
+            m_OffscreenPipeline2DNoColor =
+                Create2DPipeline(offscreenRenderPass, VK_NULL_HANDLE, VK_NULL_HANDLE, BLEND_ALPHA, false);
         }
         m_Pipeline3DTri = Create3DPipeline(renderPass, VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST,
                                            VK_NULL_HANDLE, VK_NULL_HANDLE, false, false);
@@ -351,6 +373,16 @@ namespace qci
             return;
         }
 
+        if (m_OffscreenPipeline2DNoColor != VK_NULL_HANDLE)
+        {
+            vkDestroyPipeline(m_Device, m_OffscreenPipeline2DNoColor, nullptr);
+            m_OffscreenPipeline2DNoColor = VK_NULL_HANDLE;
+        }
+        if (m_Pipeline2DNoColor != VK_NULL_HANDLE)
+        {
+            vkDestroyPipeline(m_Device, m_Pipeline2DNoColor, nullptr);
+            m_Pipeline2DNoColor = VK_NULL_HANDLE;
+        }
         if (m_OffscreenPipeline2DAdditive != VK_NULL_HANDLE)
         {
             vkDestroyPipeline(m_Device, m_OffscreenPipeline2DAdditive, nullptr);
@@ -439,7 +471,8 @@ namespace qci
     VkPipeline QuarkVkPipeline::Create2DPipeline(VkRenderPass renderPass,
                                                  VkShaderModule vertexModule,
                                                  VkShaderModule fragmentModule,
-                                                 int blendMode)
+                                                 int blendMode,
+                                                 bool colorWrite)
     {
         if (m_Device == VK_NULL_HANDLE || renderPass == VK_NULL_HANDLE)
         {
@@ -534,13 +567,18 @@ namespace qci
         depthStencil.depthWriteEnable = VK_FALSE;
         depthStencil.depthCompareOp = VK_COMPARE_OP_ALWAYS;
         depthStencil.depthBoundsTestEnable = VK_FALSE;
-        depthStencil.stencilTestEnable = VK_FALSE;
+        depthStencil.stencilTestEnable = VK_TRUE;
+        depthStencil.front.failOp = VK_STENCIL_OP_KEEP;
+        depthStencil.front.passOp = VK_STENCIL_OP_REPLACE;
+        depthStencil.front.depthFailOp = VK_STENCIL_OP_KEEP;
+        depthStencil.front.compareOp = VK_COMPARE_OP_EQUAL;
+        depthStencil.back = depthStencil.front;
 
         VkPipelineColorBlendAttachmentState colorBlendAttachment{};
-        colorBlendAttachment.colorWriteMask = VK_COLOR_COMPONENT_R_BIT |
-                                              VK_COLOR_COMPONENT_G_BIT |
-                                              VK_COLOR_COMPONENT_B_BIT |
-                                              VK_COLOR_COMPONENT_A_BIT;
+        colorBlendAttachment.colorWriteMask = colorWrite
+                                                  ? (VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT |
+                                                     VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT)
+                                                  : 0;
         colorBlendAttachment.blendEnable = VK_TRUE;
 
         switch (blendMode)
@@ -598,7 +636,10 @@ namespace qci
         VkDynamicState aDynamicStates[] =
             {
                 VK_DYNAMIC_STATE_VIEWPORT,
-                VK_DYNAMIC_STATE_SCISSOR};
+                VK_DYNAMIC_STATE_SCISSOR,
+                VK_DYNAMIC_STATE_STENCIL_COMPARE_MASK,
+                VK_DYNAMIC_STATE_STENCIL_WRITE_MASK,
+                VK_DYNAMIC_STATE_STENCIL_REFERENCE};
 
         VkPipelineDynamicStateCreateInfo dynamicState{};
         dynamicState.sType = VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO;

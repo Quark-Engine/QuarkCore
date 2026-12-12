@@ -10,6 +10,12 @@ namespace qci
 {
     void RecordDebugRenderDraw(std::uint64_t vertexCount);
 
+    inline Vec2 ApplyTransform2D(const Mat4& transform, Vec2 position)
+    {
+        return {transform.m[0] * position.x + transform.m[4] * position.y + transform.m[12],
+                transform.m[1] * position.x + transform.m[5] * position.y + transform.m[13]};
+    }
+
     class QCAPI IRenderer
     {
     public:
@@ -80,6 +86,8 @@ namespace qci
         // Camera 2D
         virtual void BeginMode2D(const Camera2D& camera) = 0;
         virtual void EndMode2D() = 0;
+        virtual void BeginTransform2D(const Mat4& transform) = 0;
+        virtual void EndTransform2D() = 0;
         virtual Camera2D GetCamera2D() const = 0;
 
         // Camera 3D
@@ -147,6 +155,10 @@ namespace qci
         virtual void EndScissorMode()
         {
         }
+        virtual void BeginStencilMode(int reference, int compareMask, int writeMask, bool colorWrite) = 0;
+        virtual void EndStencilMode() = 0;
+        virtual void BeginSoftClipMode(Rectangle rect, float softnessX, float softnessY) = 0;
+        virtual void EndSoftClipMode() = 0;
         virtual void SetBlendMode(int mode)
         {
             (void)mode;

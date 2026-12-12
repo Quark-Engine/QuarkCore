@@ -65,6 +65,14 @@ namespace qci
         float m_ScreenHeight;
     };
 
+    constexpr uint32_t VK_SOFT_CLIP_PUSH_OFFSET = 16;
+
+    struct VkSoftClipPushConstants
+    {
+        float m_aRect[4] = {};
+        float m_aParams[4] = {};
+    };
+
     class QuarkVkPipeline
     {
     public:
@@ -111,6 +119,16 @@ namespace qci
             return m_Pipeline2D;
         }
 
+        VkPipeline Get2DNoColor() const
+        {
+            return m_Pipeline2DNoColor;
+        }
+
+        VkPipeline GetOffscreen2DNoColor() const
+        {
+            return m_OffscreenPipeline2DNoColor;
+        }
+
         VkPipeline GetOffscreen2D(int blendMode = BLEND_ALPHA) const
         {
             if ((blendMode == BLEND_ADDITIVE || blendMode == BLEND_ADD_COLORS) &&
@@ -154,7 +172,8 @@ namespace qci
         VkPipeline Create2DPipeline(VkRenderPass renderPass,
                                     VkShaderModule vertexModule = VK_NULL_HANDLE,
                                     VkShaderModule fragmentModule = VK_NULL_HANDLE,
-                                    int blendMode = BLEND_ALPHA);
+                                    int blendMode = BLEND_ALPHA,
+                                    bool colorWrite = true);
         VkPipeline Create3DPipeline(VkRenderPass renderPass,
                                     VkPrimitiveTopology topology,
                                     VkShaderModule vertexModule = VK_NULL_HANDLE,
@@ -181,6 +200,8 @@ namespace qci
         VkPipeline m_Pipeline2DAdditive = VK_NULL_HANDLE;
         VkPipeline m_OffscreenPipeline2D = VK_NULL_HANDLE;
         VkPipeline m_OffscreenPipeline2DAdditive = VK_NULL_HANDLE;
+        VkPipeline m_Pipeline2DNoColor = VK_NULL_HANDLE;
+        VkPipeline m_OffscreenPipeline2DNoColor = VK_NULL_HANDLE;
         VkPipeline m_Pipeline3DTri = VK_NULL_HANDLE;
         VkPipeline m_Pipeline3DTriCulled = VK_NULL_HANDLE;
         VkPipeline m_Pipeline3DLines = VK_NULL_HANDLE;

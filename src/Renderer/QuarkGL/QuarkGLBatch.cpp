@@ -80,6 +80,21 @@ namespace qci
         m_Camera2DActive = active;
     }
 
+    void QuarkGLBatch::SetTransform2D(const Mat4& transform, bool active)
+    {
+        m_Transform2D = transform;
+        m_Transform2DActive = active;
+    }
+
+    void QuarkGLBatch::SetSoftClip(const Rectangle& rect, float softnessX, float softnessY, bool enabled)
+    {
+        Flush();
+        m_SoftClipRect = rect;
+        m_SoftClipSoftnessX = softnessX;
+        m_SoftClipSoftnessY = softnessY;
+        m_SoftClipEnabled = enabled;
+    }
+
     void QuarkGLBatch::SetCurrentShader(GLuint shader)
     {
         m_CurrentShader = shader ? shader : m_DefaultShader;
@@ -105,6 +120,18 @@ namespace qci
             if (textureLoc >= 0)
             {
                 glUniform1i(textureLoc, 0);
+            }
+            const GLint softClipRectLoc = glGetUniformLocation(m_CurrentShader, "uSoftClipRect");
+            const GLint softClipParamsLoc = glGetUniformLocation(m_CurrentShader, "uSoftClipParams");
+            if (softClipRectLoc >= 0)
+            {
+                glUniform4f(softClipRectLoc, m_SoftClipRect.x, m_SoftClipRect.y,
+                            m_SoftClipRect.x + m_SoftClipRect.width, m_SoftClipRect.y + m_SoftClipRect.height);
+            }
+            if (softClipParamsLoc >= 0)
+            {
+                glUniform3f(softClipParamsLoc, m_SoftClipSoftnessX, m_SoftClipSoftnessY,
+                            m_SoftClipEnabled ? 1.0f : 0.0f);
             }
         }
         else
@@ -161,6 +188,12 @@ namespace qci
         }
 
         BatchVertex v = vtx;
+        if (m_Transform2DActive)
+        {
+            const Vec2 transformed = ApplyTransform2D(m_Transform2D, {v.m_X, v.m_Y});
+            v.m_X = transformed.x;
+            v.m_Y = transformed.y;
+        }
         if (m_Camera2DActive)
         {
             Vec2 screen = GetWorldToScreen2D({v.m_X, v.m_Y}, m_Camera2D);

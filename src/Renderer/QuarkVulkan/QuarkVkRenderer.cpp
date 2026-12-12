@@ -570,6 +570,33 @@ namespace qci
         m_ScissorRect = VkRect2D{{0, 0}, {m_SwapChainExtent.width, m_SwapChainExtent.height}};
     }
 
+    void QuarkVkRenderer::BeginStencilMode(int reference, int compareMask, int writeMask, bool colorWrite)
+    {
+        m_StencilReference = reference;
+        m_StencilCompareMask = compareMask;
+        m_StencilWriteMask = writeMask;
+        m_StencilColorWrite = colorWrite;
+    }
+
+    void QuarkVkRenderer::BeginSoftClipMode(Rectangle rect, float softnessX, float softnessY)
+    {
+        m_SoftClip = VkSoftClipPushConstants{{rect.x, rect.y, rect.x + rect.width, rect.y + rect.height},
+                                             {softnessX, softnessY, 1.0f, 0.0f}};
+    }
+
+    void QuarkVkRenderer::EndSoftClipMode()
+    {
+        m_SoftClip = VkSoftClipPushConstants{};
+    }
+
+    void QuarkVkRenderer::EndStencilMode()
+    {
+        m_StencilReference = 0;
+        m_StencilCompareMask = 0;
+        m_StencilWriteMask = 0;
+        m_StencilColorWrite = true;
+    }
+
     void QuarkVkRenderer::SetBlendMode(int mode)
     {
         if (m_Device == VK_NULL_HANDLE)
@@ -1615,7 +1642,7 @@ namespace qci
     VkFormat QuarkVkRenderer::FindDepthFormat() const
     {
         return FindSupportedFormat(
-            {VK_FORMAT_D32_SFLOAT, VK_FORMAT_D32_SFLOAT_S8_UINT, VK_FORMAT_D24_UNORM_S8_UINT},
+            {VK_FORMAT_D32_SFLOAT_S8_UINT, VK_FORMAT_D24_UNORM_S8_UINT, VK_FORMAT_D32_SFLOAT},
             VK_IMAGE_TILING_OPTIMAL,
             VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT);
     }
@@ -2200,6 +2227,11 @@ namespace qci
                                    vDrawItems.back().m_Scissor.offset.y == m_ScissorRect.offset.y &&
                                    vDrawItems.back().m_Scissor.extent.width == m_ScissorRect.extent.width &&
                                    vDrawItems.back().m_Scissor.extent.height == m_ScissorRect.extent.height)) &&
+            vDrawItems.back().m_StencilReference == m_StencilReference &&
+            vDrawItems.back().m_StencilCompareMask == m_StencilCompareMask &&
+            vDrawItems.back().m_StencilWriteMask == m_StencilWriteMask &&
+            vDrawItems.back().m_StencilColorWrite == m_StencilColorWrite &&
+            std::memcmp(&vDrawItems.back().m_SoftClip, &m_SoftClip, sizeof(m_SoftClip)) == 0 &&
             vDrawItems.back().m_FirstIndex + vDrawItems.back().m_IndexCount == firstIndex)
         {
             vDrawItems.back().m_IndexCount += 6;
@@ -2208,7 +2240,8 @@ namespace qci
         {
             vDrawItems.push_back({0, m_VkShaderCompiler.CurrentProgramId(), ds, firstIndex, 6,
                                  m_DrawingDebugOverlay, m_VkPipeline.GetBlendMode(), m_ScissorEnabled,
-                                 m_ScissorRect});
+                                 m_ScissorRect, m_StencilReference, m_StencilCompareMask, m_StencilWriteMask,
+                                 m_StencilColorWrite, m_SoftClip});
         }
     }
 
@@ -2527,6 +2560,42 @@ namespace qci
             }
         };
 
+        auto applyItemStencil = [](VkCommandBuffer targetCmd, const VkDrawItem& item,
+                                   std::array<int, 3>& aBoundStencil)
+        {
+            if (item.m_StencilCompareMask != aBoundStencil[0])
+            {
+                vkCmdSetStencilCompareMask(targetCmd, VK_STENCIL_FACE_FRONT_AND_BACK,
+                                           static_cast<uint32_t>(item.m_StencilCompareMask));
+                aBoundStencil[0] = item.m_StencilCompareMask;
+            }
+            if (item.m_StencilWriteMask != aBoundStencil[1])
+            {
+                vkCmdSetStencilWriteMask(targetCmd, VK_STENCIL_FACE_FRONT_AND_BACK,
+                                         static_cast<uint32_t>(item.m_StencilWriteMask));
+                aBoundStencil[1] = item.m_StencilWriteMask;
+            }
+            if (item.m_StencilReference != aBoundStencil[2])
+            {
+                vkCmdSetStencilReference(targetCmd, VK_STENCIL_FACE_FRONT_AND_BACK,
+                                         static_cast<uint32_t>(item.m_StencilReference));
+                aBoundStencil[2] = item.m_StencilReference;
+            }
+        };
+
+        auto applyItemSoftClip = [this](VkCommandBuffer targetCmd, const VkDrawItem& item,
+                                        VkSoftClipPushConstants& boundSoftClip, bool& softClipPushed)
+        {
+            if (softClipPushed && std::memcmp(&boundSoftClip, &item.m_SoftClip, sizeof(boundSoftClip)) == 0)
+            {
+                return;
+            }
+            vkCmdPushConstants(targetCmd, m_VkPipeline.GetLayout2D(), VK_SHADER_STAGE_FRAGMENT_BIT,
+                               VK_SOFT_CLIP_PUSH_OFFSET, sizeof(item.m_SoftClip), &item.m_SoftClip);
+            boundSoftClip = item.m_SoftClip;
+            softClipPushed = true;
+        };
+
         auto recordSecondaryTask = [&](uint32_t workerIndex, SecondaryPassTask& task)
         {
             VkCommandBuffer secCmd = m_VkCommandContext.AcquireSecondaryCommandBuffer(m_CurrentFrame, workerIndex);
@@ -2786,6 +2855,9 @@ namespace qci
                 vkCmdBindIndexBuffer(secCmd, frame.m_IndexBuffer, 0, VK_INDEX_TYPE_UINT32);
 
                 VkRect2D boundScissor{{0, 0}, {task.m_Width, task.m_Height}};
+                std::array<int, 3> aBoundStencil{-1, -1, -1};
+                VkSoftClipPushConstants boundSoftClip{};
+                bool softClipPushed = false;
                 if (task.m_IsOffscreen)
                 {
                     VkPipeline boundPipeline = VK_NULL_HANDLE;
@@ -2803,6 +2875,10 @@ namespace qci
                                 itemPipeline = pShaderProgram->m_PipelineOffscreen;
                             }
                         }
+                        if (!item.m_StencilColorWrite)
+                        {
+                            itemPipeline = m_VkPipeline.GetOffscreen2DNoColor();
+                        }
                         if (itemPipeline == VK_NULL_HANDLE)
                             continue;
                         if (itemPipeline != boundPipeline)
@@ -2811,6 +2887,8 @@ namespace qci
                             boundPipeline = itemPipeline;
                         }
                         applyItemScissor(secCmd, item, task.m_Width, task.m_Height, boundScissor);
+                        applyItemStencil(secCmd, item, aBoundStencil);
+                        applyItemSoftClip(secCmd, item, boundSoftClip, softClipPushed);
                         vkCmdBindDescriptorSets(secCmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
                                                 m_VkPipeline.GetLayout2D(), 0, 1, &item.m_DescriptorSet, 0, nullptr);
                         vkCmdDrawIndexed(secCmd, item.m_IndexCount, 1, item.m_FirstIndex, 0, 0);
@@ -2842,6 +2920,10 @@ namespace qci
                                 itemPipeline = pShaderProgram->m_Pipeline;
                             }
                         }
+                        if (!item.m_StencilColorWrite)
+                        {
+                            itemPipeline = m_VkPipeline.Get2DNoColor();
+                        }
                         if (itemPipeline == VK_NULL_HANDLE)
                             continue;
                         if (itemPipeline != boundPipeline)
@@ -2850,6 +2932,8 @@ namespace qci
                             boundPipeline = itemPipeline;
                         }
                         applyItemScissor(secCmd, item, task.m_Width, task.m_Height, boundScissor);
+                        applyItemStencil(secCmd, item, aBoundStencil);
+                        applyItemSoftClip(secCmd, item, boundSoftClip, softClipPushed);
                         vkCmdBindDescriptorSets(secCmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
                                                 m_VkPipeline.GetLayout2D(), 0, 1, &item.m_DescriptorSet, 0, nullptr);
                         vkCmdDrawIndexed(secCmd, item.m_IndexCount, 1, item.m_FirstIndex, 0, 0);
@@ -2985,6 +3069,12 @@ namespace qci
                 overlayScissor.extent = m_SwapChainExtent;
                 vkCmdSetScissor(targetCmd, 0, 1, &overlayScissor);
                 vkCmdBindPipeline(targetCmd, VK_PIPELINE_BIND_POINT_GRAPHICS, m_VkPipeline.Get2D());
+                vkCmdSetStencilCompareMask(targetCmd, VK_STENCIL_FACE_FRONT_AND_BACK, 0);
+                vkCmdSetStencilWriteMask(targetCmd, VK_STENCIL_FACE_FRONT_AND_BACK, 0);
+                vkCmdSetStencilReference(targetCmd, VK_STENCIL_FACE_FRONT_AND_BACK, 0);
+                const VkSoftClipPushConstants overlaySoftClip{};
+                vkCmdPushConstants(targetCmd, m_VkPipeline.GetLayout2D(), VK_SHADER_STAGE_FRAGMENT_BIT,
+                                   VK_SOFT_CLIP_PUSH_OFFSET, sizeof(overlaySoftClip), &overlaySoftClip);
                 vkCmdBindVertexBuffers(targetCmd, 0, 1, &frame.m_VertexBuffer, offsets);
                 vkCmdBindIndexBuffer(targetCmd, frame.m_IndexBuffer, 0, VK_INDEX_TYPE_UINT32);
                 vkCmdPushConstants(targetCmd, m_VkPipeline.GetLayout2D(), VK_SHADER_STAGE_VERTEX_BIT,

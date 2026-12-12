@@ -122,6 +122,11 @@ namespace qci
         int m_BlendMode = BLEND_ALPHA;
         bool m_HasScissor = false;
         VkRect2D m_Scissor{{0, 0}, {0, 0}};
+        int m_StencilReference = 0;
+        int m_StencilCompareMask = 0;
+        int m_StencilWriteMask = 0;
+        bool m_StencilColorWrite = true;
+        VkSoftClipPushConstants m_SoftClip{};
     };
 
     struct Vk3DDrawItem
@@ -312,6 +317,10 @@ namespace qci
         void SetTextureWrap(int wrap) override;
         void BeginScissorMode(int x, int y, int width, int height) override;
         void EndScissorMode() override;
+        void BeginStencilMode(int reference, int compareMask, int writeMask, bool colorWrite) override;
+        void EndStencilMode() override;
+        void BeginSoftClipMode(Rectangle rect, float softnessX, float softnessY) override;
+        void EndSoftClipMode() override;
         void SetBlendMode(int mode) override;
 
         IFont LoadFont(const char* pFilePath, int fontSize,
@@ -346,6 +355,8 @@ namespace qci
 
         void BeginMode2D(const Camera2D& camera) override;
         void EndMode2D() override;
+        void BeginTransform2D(const Mat4& transform) override;
+        void EndTransform2D() override;
         void BeginMode3D(const Camera3D& camera) override;
         void EndMode3D() override;
         void Set3DLightEnabled(int index, bool enabled) override;
@@ -463,6 +474,11 @@ namespace qci
         int m_TextureWrapMode = TEXTURE_WRAP_REPEAT;
         bool m_ScissorEnabled = false;
         VkRect2D m_ScissorRect{{0, 0}, {0, 0}};
+        int m_StencilReference = 0;
+        int m_StencilCompareMask = 0;
+        int m_StencilWriteMask = 0;
+        bool m_StencilColorWrite = true;
+        VkSoftClipPushConstants m_SoftClip{};
 
     private:
         void CreateInstance();
@@ -755,6 +771,8 @@ namespace qci
         std::array<float, 4> m_aPbrParams{};
 
         Camera2D m_Camera2D{};
+        bool m_Transform2DActive = false;
+        Mat4 m_Transform2D = Mat4::identity();
         bool m_Camera2DActive = false;
     };
 } // qci

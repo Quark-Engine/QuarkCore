@@ -118,7 +118,8 @@ namespace qci
     {
         const auto aNorm = ToNormColor(color);
         glClearColor(aNorm[0], aNorm[1], aNorm[2], aNorm[3]);
-        glClear(GL_COLOR_BUFFER_BIT);
+        glClearStencil(0);
+        glClear(GL_COLOR_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
     }
 
     std::array<float, 4> QuarkGLDevice::ToNormColor(Color color)

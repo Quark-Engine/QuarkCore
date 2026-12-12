@@ -36,6 +36,11 @@ namespace qci
             Texture2D textureMap : register(t0);
             SamplerState textureSampler : register(s0);
 
+            cbuffer SoftClip : register(b2) {
+                float4 softClipRect;
+                float4 softClipParams;
+            };
+
             struct PSInput {
                 float4 position : SV_POSITION;
                 float2 texCoord : TEXCOORD0;
@@ -43,7 +48,15 @@ namespace qci
             };
 
             float4 main(PSInput input) : SV_TARGET {
-                return textureMap.Sample(textureSampler, input.texCoord) * input.color;
+                float4 color = textureMap.Sample(textureSampler, input.texCoord) * input.color;
+                if (softClipParams.z > 0.5) {
+                    float2 inside = min(input.position.xy - softClipRect.xy, softClipRect.zw - input.position.xy);
+                    float fadeX = softClipParams.x > 0.0 ? saturate(inside.x / softClipParams.x) : step(0.0, inside.x);
+                    float fadeY = softClipParams.y > 0.0 ? saturate(inside.y / softClipParams.y) : step(0.0, inside.y);
+                    color.a *= fadeX * fadeY;
+                }
+                clip(color.a - 0.001);
+                return color;
             }
         )";
 
@@ -378,6 +391,24 @@ namespace qci
             pDevice->CreateBlendState(&blendDescription, &m_BlendState),
             "ID3D11Device::CreateBlendState");
 
+        D3D11_BLEND_DESC noColorBlendDescription = blendDescription;
+        noColorBlendDescription.RenderTarget[0].RenderTargetWriteMask = 0;
+
+        d3d11::ThrowIfFailed(
+            pDevice->CreateBlendState(&noColorBlendDescription, &m_BlendStateNoColor),
+            "ID3D11Device::CreateBlendState no color");
+
+        D3D11_BUFFER_DESC softClipBufferDescription{};
+        softClipBufferDescription.ByteWidth = sizeof(float) * 8;
+        softClipBufferDescription.Usage = D3D11_USAGE_DEFAULT;
+        softClipBufferDescription.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
+        softClipBufferDescription.CPUAccessFlags = 0;
+        const float aInitialSoftClip[8] = {};
+        D3D11_SUBRESOURCE_DATA softClipData{};
+        softClipData.pSysMem = aInitialSoftClip;
+        d3d11::ThrowIfFailed(pDevice->CreateBuffer(&softClipBufferDescription, &softClipData, &m_SoftClipBuffer),
+                             "ID3D11Device::CreateBuffer soft clip");
+
         D3D11_BUFFER_DESC lightBufferDescription{};
         lightBufferDescription.ByteWidth = sizeof(D3D11LightConstantData);
         lightBufferDescription.Usage = D3D11_USAGE_DEFAULT;
@@ -436,6 +467,7 @@ namespace qci
         pContext->VSSetShader(m_TexturedVertexShader.Get(), nullptr, 0);
         pContext->PSSetShader(m_TexturedPixelShader.Get(), nullptr, 0);
         pContext->PSSetSamplers(0, 1, m_TextureSampler.GetAddressOf());
+        pContext->PSSetConstantBuffers(2, 1, m_SoftClipBuffer.GetAddressOf());
         const float aBlendFactor[] = {0.0f, 0.0f, 0.0f, 0.0f};
         pContext->OMSetDepthStencilState(m_DepthStencilDisabledState.Get(), 0);
         pContext->OMSetBlendState(m_BlendState.Get(), aBlendFactor, 0xFFFFFFFF);
@@ -544,6 +576,77 @@ namespace qci
         CreateSamplerState(m_TextureFilterMode);
     }
 
+    void D3D11Pipeline::SetStencilState(int reference, int compareMask, int writeMask, bool colorWrite)
+    {
+        m_StencilEnabled = true;
+        m_StencilReference = reference;
+        m_StencilCompareMask = compareMask;
+        m_StencilWriteMask = writeMask;
+        m_StencilColorWrite = colorWrite;
+    }
+
+    void D3D11Pipeline::SetSoftClip(ID3D11DeviceContext* pContext, const Rectangle& rect, float softnessX,
+                                    float softnessY, bool enabled)
+    {
+        if (!pContext || !m_SoftClipBuffer)
+        {
+            return;
+        }
+        const float aData[8] = {rect.x, rect.y, rect.x + rect.width, rect.y + rect.height,
+                                softnessX, softnessY, enabled ? 1.0f : 0.0f, 0.0f};
+        pContext->UpdateSubresource(m_SoftClipBuffer.Get(), 0, nullptr, aData, 0, 0);
+    }
+
+    void D3D11Pipeline::ClearStencilState()
+    {
+        m_StencilEnabled = false;
+        m_StencilReference = 0;
+        m_StencilCompareMask = 0;
+        m_StencilWriteMask = 0;
+        m_StencilColorWrite = true;
+    }
+
+    void D3D11Pipeline::BindStencil(ID3D11DeviceContext* pContext)
+    {
+        if (!m_StencilEnabled || !pContext || !m_pDevice)
+        {
+            return;
+        }
+
+        const uint32_t key = static_cast<uint32_t>(m_StencilCompareMask) |
+                             (static_cast<uint32_t>(m_StencilWriteMask) << 8);
+        auto it = m_StencilStates.find(key);
+        if (it == m_StencilStates.end())
+        {
+            D3D11_DEPTH_STENCIL_DESC description{};
+            description.DepthEnable = FALSE;
+            description.DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ZERO;
+            description.DepthFunc = D3D11_COMPARISON_ALWAYS;
+            description.StencilEnable = TRUE;
+            description.StencilReadMask = static_cast<UINT8>(m_StencilCompareMask);
+            description.StencilWriteMask = static_cast<UINT8>(m_StencilWriteMask);
+            description.FrontFace.StencilFailOp = D3D11_STENCIL_OP_KEEP;
+            description.FrontFace.StencilDepthFailOp = D3D11_STENCIL_OP_KEEP;
+            description.FrontFace.StencilPassOp = D3D11_STENCIL_OP_REPLACE;
+            description.FrontFace.StencilFunc = D3D11_COMPARISON_EQUAL;
+            description.BackFace = description.FrontFace;
+
+            Microsoft::WRL::ComPtr<ID3D11DepthStencilState> state;
+            if (FAILED(m_pDevice->CreateDepthStencilState(&description, state.GetAddressOf())))
+            {
+                return;
+            }
+            it = m_StencilStates.emplace(key, state).first;
+        }
+
+        pContext->OMSetDepthStencilState(it->second.Get(), static_cast<UINT>(m_StencilReference));
+        if (!m_StencilColorWrite)
+        {
+            const float aBlendFactor[] = {0.0f, 0.0f, 0.0f, 0.0f};
+            pContext->OMSetBlendState(m_BlendStateNoColor.Get(), aBlendFactor, 0xFFFFFFFF);
+        }
+    }
+
     void D3D11Pipeline::Shutdown()
     {
         TraceLog(LogLevel::Trace, "D3D11", "Releasing built-in pipeline state...");
@@ -565,6 +668,11 @@ namespace qci
         m_DepthStencilState.Reset();
         m_DepthStencilDisabledState.Reset();
         m_RasterizerStateCull.Reset();
+        m_RasterizerStateScissor.Reset();
+        m_StencilStates.clear();
+        m_BlendStateNoColor.Reset();
+        m_SoftClipBuffer.Reset();
+        ClearStencilState();
         m_LightConstantBuffer.Reset();
         m_BackfaceCullingEnabled = false;
         m_TextureFilterMode = TEXTURE_FILTER_BILINEAR;

@@ -6,6 +6,8 @@
 #include "QuarkD3D11Resources.hpp"
 #include "QuarkD3D11ShaderCompiler.hpp"
 #include <wrl/client.h>
+#include <cstdint>
+#include <unordered_map>
 
 namespace qci
 {
@@ -49,6 +51,11 @@ namespace qci
         {
             m_ScissorEnabled = enabled;
         }
+        void SetStencilState(int reference, int compareMask, int writeMask, bool colorWrite);
+        void ClearStencilState();
+        void SetSoftClip(ID3D11DeviceContext* pContext, const Rectangle& rect, float softnessX, float softnessY,
+                         bool enabled);
+        void BindStencil(ID3D11DeviceContext* pContext);
         void SetTextureFilterMode(TextureFilter mode);
         void SetTextureWrapMode(int wrap);
         TextureFilter GetTextureFilterMode() const
@@ -148,6 +155,14 @@ namespace qci
         Microsoft::WRL::ComPtr<ID3D11Buffer> m_LightConstantBuffer;
         bool m_BackfaceCullingEnabled = false;
         bool m_ScissorEnabled = false;
+        bool m_StencilEnabled = false;
+        int m_StencilReference = 0;
+        int m_StencilCompareMask = 0;
+        int m_StencilWriteMask = 0;
+        bool m_StencilColorWrite = true;
+        std::unordered_map<uint32_t, Microsoft::WRL::ComPtr<ID3D11DepthStencilState>> m_StencilStates;
+        Microsoft::WRL::ComPtr<ID3D11BlendState> m_BlendStateNoColor;
+        Microsoft::WRL::ComPtr<ID3D11Buffer> m_SoftClipBuffer;
         TextureFilter m_TextureFilterMode = TEXTURE_FILTER_BILINEAR;
         int m_TextureWrapMode = TEXTURE_WRAP_REPEAT;
     };

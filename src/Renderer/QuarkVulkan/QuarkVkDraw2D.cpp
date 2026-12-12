@@ -21,6 +21,10 @@ namespace qci
 
     Vec2 QuarkVkRenderer::ApplyCameraTransform(Vec2 position) const
     {
+        if (m_Transform2DActive)
+        {
+            position = ApplyTransform2D(m_Transform2D, position);
+        }
         if (!m_Camera2DActive)
         {
             return position;
@@ -37,6 +41,18 @@ namespace qci
     void QuarkVkRenderer::EndMode2D()
     {
         m_Camera2DActive = false;
+    }
+
+    void QuarkVkRenderer::BeginTransform2D(const Mat4& transform)
+    {
+        m_Transform2D = transform;
+        m_Transform2DActive = true;
+    }
+
+    void QuarkVkRenderer::EndTransform2D()
+    {
+        m_Transform2D = Mat4::identity();
+        m_Transform2DActive = false;
     }
 
     void QuarkVkRenderer::DrawRectangle(float x, float y, float width, float height, Color color)
