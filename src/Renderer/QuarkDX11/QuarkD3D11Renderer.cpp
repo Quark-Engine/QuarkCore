@@ -310,6 +310,7 @@ namespace qci
         scissorRect.right = static_cast<LONG>(x + width);
         scissorRect.bottom = static_cast<LONG>(y + height);
         m_Device.Context()->RSSetScissorRects(1, &scissorRect);
+        m_Pipeline.SetScissorEnabled(true);
     }
 
     void QuarkD3D11Renderer::EndScissorMode()
@@ -321,6 +322,7 @@ namespace qci
         scissorRect.right = static_cast<LONG>(m_Width);
         scissorRect.bottom = static_cast<LONG>(m_Height);
         m_Device.Context()->RSSetScissorRects(1, &scissorRect);
+        m_Pipeline.SetScissorEnabled(false);
     }
 
     void QuarkD3D11Renderer::SetBlendMode(int mode)

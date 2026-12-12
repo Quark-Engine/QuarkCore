@@ -355,6 +355,13 @@ namespace qci
             pDevice->CreateRasterizerState(&cullRasterizerDescription, &m_RasterizerStateCull),
             "ID3D11Device::CreateRasterizerState cull");
 
+        D3D11_RASTERIZER_DESC scissorRasterizerDescription = rasterizerDescription;
+        scissorRasterizerDescription.ScissorEnable = TRUE;
+
+        d3d11::ThrowIfFailed(
+            pDevice->CreateRasterizerState(&scissorRasterizerDescription, &m_RasterizerStateScissor),
+            "ID3D11Device::CreateRasterizerState scissor");
+
         CreateSamplerState(m_TextureFilterMode);
 
         D3D11_BLEND_DESC blendDescription{};
@@ -425,7 +432,7 @@ namespace qci
         pContext->IASetVertexBuffers(0, 1, &pVertexBuffer, &stride, &offset);
         pContext->IASetIndexBuffer(pIndexBuffer, DXGI_FORMAT_R32_UINT, 0);
         pContext->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-        pContext->RSSetState(m_RasterizerState.Get());
+        pContext->RSSetState(BatchRasterizer());
         pContext->VSSetShader(m_TexturedVertexShader.Get(), nullptr, 0);
         pContext->PSSetShader(m_TexturedPixelShader.Get(), nullptr, 0);
         pContext->PSSetSamplers(0, 1, m_TextureSampler.GetAddressOf());

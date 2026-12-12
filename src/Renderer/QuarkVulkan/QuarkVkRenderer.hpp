@@ -120,6 +120,8 @@ namespace qci
         uint32_t m_IndexCount = 0;
         bool m_DebugOverlay = false;
         int m_BlendMode = BLEND_ALPHA;
+        bool m_HasScissor = false;
+        VkRect2D m_Scissor{{0, 0}, {0, 0}};
     };
 
     struct Vk3DDrawItem

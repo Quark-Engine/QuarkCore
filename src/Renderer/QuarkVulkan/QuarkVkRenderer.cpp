@@ -2185,6 +2185,11 @@ namespace qci
             vDrawItems.back().m_ShaderProgramId == m_VkShaderCompiler.CurrentProgramId() &&
             vDrawItems.back().m_DebugOverlay == m_DrawingDebugOverlay &&
             vDrawItems.back().m_BlendMode == m_VkPipeline.GetBlendMode() &&
+            vDrawItems.back().m_HasScissor == m_ScissorEnabled &&
+            (!m_ScissorEnabled || (vDrawItems.back().m_Scissor.offset.x == m_ScissorRect.offset.x &&
+                                   vDrawItems.back().m_Scissor.offset.y == m_ScissorRect.offset.y &&
+                                   vDrawItems.back().m_Scissor.extent.width == m_ScissorRect.extent.width &&
+                                   vDrawItems.back().m_Scissor.extent.height == m_ScissorRect.extent.height)) &&
             vDrawItems.back().m_FirstIndex + vDrawItems.back().m_IndexCount == firstIndex)
         {
             vDrawItems.back().m_IndexCount += 6;
@@ -2192,7 +2197,8 @@ namespace qci
         else
         {
             vDrawItems.push_back({0, m_VkShaderCompiler.CurrentProgramId(), ds, firstIndex, 6,
-                                 m_DrawingDebugOverlay, m_VkPipeline.GetBlendMode()});
+                                 m_DrawingDebugOverlay, m_VkPipeline.GetBlendMode(), m_ScissorEnabled,
+                                 m_ScissorRect});
         }
     }
 
@@ -2478,13 +2484,32 @@ namespace qci
             VkRect2D scissor{};
             scissor.offset = {0, 0};
             scissor.extent = {width, height};
-            if (m_ScissorEnabled)
-            {
-                scissor = m_ScissorRect;
-                scissor.offset.x = std::max(0, std::min(scissor.offset.x, static_cast<int32_t>(width)));
-                scissor.offset.y = std::max(0, std::min(scissor.offset.y, static_cast<int32_t>(height)));
-            }
             vkCmdSetScissor(targetCmd, 0, 1, &scissor);
+        };
+
+        auto applyItemScissor = [](VkCommandBuffer targetCmd, const VkDrawItem& item, uint32_t width,
+                                   uint32_t height, VkRect2D& boundScissor)
+        {
+            VkRect2D scissor{{0, 0}, {width, height}};
+            if (item.m_HasScissor)
+            {
+                const int64_t left = std::clamp<int64_t>(item.m_Scissor.offset.x, 0, width);
+                const int64_t top = std::clamp<int64_t>(item.m_Scissor.offset.y, 0, height);
+                const int64_t right = std::clamp<int64_t>(
+                    static_cast<int64_t>(item.m_Scissor.offset.x) + static_cast<int32_t>(item.m_Scissor.extent.width),
+                    left, width);
+                const int64_t bottom = std::clamp<int64_t>(
+                    static_cast<int64_t>(item.m_Scissor.offset.y) + static_cast<int32_t>(item.m_Scissor.extent.height),
+                    top, height);
+                scissor.offset = {static_cast<int32_t>(left), static_cast<int32_t>(top)};
+                scissor.extent = {static_cast<uint32_t>(right - left), static_cast<uint32_t>(bottom - top)};
+            }
+            if (scissor.offset.x != boundScissor.offset.x || scissor.offset.y != boundScissor.offset.y ||
+                scissor.extent.width != boundScissor.extent.width || scissor.extent.height != boundScissor.extent.height)
+            {
+                vkCmdSetScissor(targetCmd, 0, 1, &scissor);
+                boundScissor = scissor;
+            }
         };
 
         auto recordSecondaryTask = [&](uint32_t workerIndex, SecondaryPassTask& task)
@@ -2745,6 +2770,7 @@ namespace qci
                 vkCmdBindVertexBuffers(secCmd, 0, 1, &frame.m_VertexBuffer, offsets);
                 vkCmdBindIndexBuffer(secCmd, frame.m_IndexBuffer, 0, VK_INDEX_TYPE_UINT32);
 
+                VkRect2D boundScissor{{0, 0}, {task.m_Width, task.m_Height}};
                 if (task.m_IsOffscreen)
                 {
                     VkPipeline boundPipeline = VK_NULL_HANDLE;
@@ -2769,6 +2795,7 @@ namespace qci
                             vkCmdBindPipeline(secCmd, VK_PIPELINE_BIND_POINT_GRAPHICS, itemPipeline);
                             boundPipeline = itemPipeline;
                         }
+                        applyItemScissor(secCmd, item, task.m_Width, task.m_Height, boundScissor);
                         vkCmdBindDescriptorSets(secCmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
                                                 m_VkPipeline.GetLayout2D(), 0, 1, &item.m_DescriptorSet, 0, nullptr);
                         vkCmdDrawIndexed(secCmd, item.m_IndexCount, 1, item.m_FirstIndex, 0, 0);
@@ -2807,6 +2834,7 @@ namespace qci
                             vkCmdBindPipeline(secCmd, VK_PIPELINE_BIND_POINT_GRAPHICS, itemPipeline);
                             boundPipeline = itemPipeline;
                         }
+                        applyItemScissor(secCmd, item, task.m_Width, task.m_Height, boundScissor);
                         vkCmdBindDescriptorSets(secCmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
                                                 m_VkPipeline.GetLayout2D(), 0, 1, &item.m_DescriptorSet, 0, nullptr);
                         vkCmdDrawIndexed(secCmd, item.m_IndexCount, 1, item.m_FirstIndex, 0, 0);

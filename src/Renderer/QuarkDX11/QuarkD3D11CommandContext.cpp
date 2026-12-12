@@ -1519,7 +1519,7 @@ namespace qci
         m_pContext->IASetInputLayout(shaderOverride.m_pInputLayout);
         m_pContext->IASetVertexBuffers(0, 1, &pVertexBuffer, &stride, &offset);
         m_pContext->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-        m_pContext->RSSetState(m_pPipeline->Rasterizer());
+        m_pContext->RSSetState(m_pPipeline->BatchRasterizer());
         m_pContext->VSSetShader(shaderOverride.m_pVertexShader, nullptr, 0);
         m_pContext->PSSetShader(shaderOverride.m_pPixelShader, nullptr, 0);
 

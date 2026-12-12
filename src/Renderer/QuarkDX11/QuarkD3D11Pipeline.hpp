@@ -45,6 +45,10 @@ namespace qci
         {
             return m_BackfaceCullingEnabled;
         }
+        void SetScissorEnabled(bool enabled)
+        {
+            m_ScissorEnabled = enabled;
+        }
         void SetTextureFilterMode(TextureFilter mode);
         void SetTextureWrapMode(int wrap);
         TextureFilter GetTextureFilterMode() const
@@ -95,6 +99,10 @@ namespace qci
         {
             return m_RasterizerStateCull.Get();
         }
+        ID3D11RasterizerState* BatchRasterizer() const
+        {
+            return m_ScissorEnabled ? m_RasterizerStateScissor.Get() : m_RasterizerState.Get();
+        }
         ID3D11DepthStencilState* DepthStencilState() const
         {
             return m_DepthStencilState.Get();
@@ -136,8 +144,10 @@ namespace qci
         Microsoft::WRL::ComPtr<ID3D11DepthStencilState> m_DepthStencilState;
         Microsoft::WRL::ComPtr<ID3D11DepthStencilState> m_DepthStencilDisabledState;
         Microsoft::WRL::ComPtr<ID3D11RasterizerState> m_RasterizerStateCull;
+        Microsoft::WRL::ComPtr<ID3D11RasterizerState> m_RasterizerStateScissor;
         Microsoft::WRL::ComPtr<ID3D11Buffer> m_LightConstantBuffer;
         bool m_BackfaceCullingEnabled = false;
+        bool m_ScissorEnabled = false;
         TextureFilter m_TextureFilterMode = TEXTURE_FILTER_BILINEAR;
         int m_TextureWrapMode = TEXTURE_WRAP_REPEAT;
     };
