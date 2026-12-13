@@ -2,6 +2,7 @@
 
 #include "../../QuarkInternal.hpp"
 
+#include <array>
 #include <stdexcept>
 
 namespace qci
@@ -17,12 +18,12 @@ namespace qci
         m_CommandPool = commandPool;
         m_vFrames.resize(frameCount);
 
-        std::vector<VkCommandBuffer> vCommandBuffers(frameCount);
+        std::vector<VkCommandBuffer> vCommandBuffers(static_cast<size_t>(frameCount) * 2u);
         VkCommandBufferAllocateInfo allocInfo{};
         allocInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
         allocInfo.commandPool = m_CommandPool;
         allocInfo.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
-        allocInfo.commandBufferCount = frameCount;
+        allocInfo.commandBufferCount = frameCount * 2u;
 
         if (vkAllocateCommandBuffers(device, &allocInfo, vCommandBuffers.data()) != VK_SUCCESS)
         {
@@ -35,6 +36,7 @@ namespace qci
         {
             VkFrameDataExt& frame = m_vFrames[i];
             frame.m_CommandBuffer = vCommandBuffers[i];
+            frame.m_OffscreenCommandBuffer = vCommandBuffers[frameCount + i];
 
             VkSemaphoreCreateInfo semaphoreInfo{};
             semaphoreInfo.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO;
@@ -85,6 +87,11 @@ namespace qci
                 vkFreeCommandBuffers(m_Device, m_CommandPool, 1, &frame.m_CommandBuffer);
                 frame.m_CommandBuffer = VK_NULL_HANDLE;
             }
+            if (frame.m_OffscreenCommandBuffer != VK_NULL_HANDLE)
+            {
+                vkFreeCommandBuffers(m_Device, m_CommandPool, 1, &frame.m_OffscreenCommandBuffer);
+                frame.m_OffscreenCommandBuffer = VK_NULL_HANDLE;
+            }
             if (frame.m_ImageAvailable != VK_NULL_HANDLE)
             {
                 vkDestroySemaphore(m_Device, frame.m_ImageAvailable, nullptr);
@@ -131,6 +138,10 @@ namespace qci
         {
             vkResetCommandBuffer(frame.m_CommandBuffer, 0);
         }
+        if (frame.m_OffscreenCommandBuffer != VK_NULL_HANDLE)
+        {
+            vkResetCommandBuffer(frame.m_OffscreenCommandBuffer, 0);
+        }
     }
 
     bool QuarkVkFrameManager::Submit(uint32_t frameIndex, uint32_t imageIndex, VkQueue graphicsQueue)
@@ -152,17 +163,22 @@ namespace qci
             {
                 renderFinished};
 
-        VkSubmitInfo submitInfo{};
-        submitInfo.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
-        submitInfo.waitSemaphoreCount = 1;
-        submitInfo.pWaitSemaphores = aWaitSemaphores;
-        submitInfo.pWaitDstStageMask = aWaitStages;
-        submitInfo.commandBufferCount = 1;
-        submitInfo.pCommandBuffers = &frame.m_CommandBuffer;
-        submitInfo.signalSemaphoreCount = 1;
-        submitInfo.pSignalSemaphores = aSignalSemaphores;
+        std::array<VkSubmitInfo, 2> aSubmitInfos{};
+        aSubmitInfos[0].sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
+        aSubmitInfos[0].commandBufferCount = 1;
+        aSubmitInfos[0].pCommandBuffers = &frame.m_OffscreenCommandBuffer;
 
-        return vkQueueSubmit(graphicsQueue, 1, &submitInfo, frame.m_InFlightFence) == VK_SUCCESS;
+        aSubmitInfos[1].sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
+        aSubmitInfos[1].waitSemaphoreCount = 1;
+        aSubmitInfos[1].pWaitSemaphores = aWaitSemaphores;
+        aSubmitInfos[1].pWaitDstStageMask = aWaitStages;
+        aSubmitInfos[1].commandBufferCount = 1;
+        aSubmitInfos[1].pCommandBuffers = &frame.m_CommandBuffer;
+        aSubmitInfos[1].signalSemaphoreCount = 1;
+        aSubmitInfos[1].pSignalSemaphores = aSignalSemaphores;
+
+        return vkQueueSubmit(graphicsQueue, static_cast<uint32_t>(aSubmitInfos.size()), aSubmitInfos.data(),
+                             frame.m_InFlightFence) == VK_SUCCESS;
     }
 
     VkResult QuarkVkFrameManager::Present(VkSwapchainKHR swapchain, uint32_t frameIndex,

@@ -598,7 +598,7 @@ namespace qci
         void AppendQuad(VkDescriptorSet ds, const Vec2* pPositions, const Vec2* pTexCoords,
                         float r, float g, float b, float a);
 
-        bool RecordCommandBuffer(VkCommandBuffer cmd, uint32_t imageIndex);
+        bool RecordCommandBuffer(VkCommandBuffer offscreenCmd, VkCommandBuffer cmd, uint32_t imageIndex);
 
         void PushQuad(float x, float y, float w, float h, Color color,
                       float u0 = 0.f, float v0 = 0.f,

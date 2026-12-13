@@ -484,7 +484,7 @@ namespace qci
             m_Drawing = false;
             return;
         }
-        if (!RecordCommandBuffer(cmd, m_ImageIndex))
+        if (!RecordCommandBuffer(m_VkFrameManager.GetOffscreenCommandBuffer(m_CurrentFrame), cmd, m_ImageIndex))
         {
             m_Drawing = false;
             return;
@@ -2276,11 +2276,13 @@ namespace qci
                           r, g, b, a);
     }
 
-    bool QuarkVkRenderer::RecordCommandBuffer(VkCommandBuffer cmd, uint32_t imageIndex)
+    bool QuarkVkRenderer::RecordCommandBuffer(VkCommandBuffer offscreenCmd, VkCommandBuffer cmd, uint32_t imageIndex)
     {
         VkCommandBufferBeginInfo beginInfo{};
         beginInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
-        if (vkBeginCommandBuffer(cmd, &beginInfo) != VK_SUCCESS)
+        beginInfo.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+        if (vkBeginCommandBuffer(offscreenCmd, &beginInfo) != VK_SUCCESS ||
+            vkBeginCommandBuffer(cmd, &beginInfo) != VK_SUCCESS)
             return false;
 
         m_VkCommandContext.ResetFrameWorkerPools(m_CurrentFrame);
@@ -3009,16 +3011,19 @@ namespace qci
             rtPassInfo.renderArea.extent = {pass.m_Width, pass.m_Height};
             rtPassInfo.clearValueCount = static_cast<uint32_t>(clearValues.size());
             rtPassInfo.pClearValues = clearValues.data();
-            vkCmdBeginRenderPass(cmd, &rtPassInfo,
+            vkCmdBeginRenderPass(offscreenCmd, &rtPassInfo,
                                  vPassSecondaryCmds.empty()
                                      ? VK_SUBPASS_CONTENTS_INLINE
                                      : VK_SUBPASS_CONTENTS_SECONDARY_COMMAND_BUFFERS);
             if (!vPassSecondaryCmds.empty())
             {
-                vkCmdExecuteCommands(cmd, static_cast<uint32_t>(vPassSecondaryCmds.size()), vPassSecondaryCmds.data());
+                vkCmdExecuteCommands(offscreenCmd, static_cast<uint32_t>(vPassSecondaryCmds.size()),
+                                     vPassSecondaryCmds.data());
             }
-            vkCmdEndRenderPass(cmd);
+            vkCmdEndRenderPass(offscreenCmd);
         }
+        if (vkEndCommandBuffer(offscreenCmd) != VK_SUCCESS)
+            return false;
 
         vPassSecondaryCmds.clear();
         for (const SecondaryPassTask& task : vSecondaryTasks)

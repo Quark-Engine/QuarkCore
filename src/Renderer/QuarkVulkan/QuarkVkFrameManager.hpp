@@ -10,6 +10,7 @@ namespace qci
     struct VkFrameDataExt
     {
         VkCommandBuffer m_CommandBuffer = VK_NULL_HANDLE;
+        VkCommandBuffer m_OffscreenCommandBuffer = VK_NULL_HANDLE;
         VkSemaphore m_ImageAvailable = VK_NULL_HANDLE;
         VkFence m_InFlightFence = VK_NULL_HANDLE;
     };
@@ -44,6 +45,11 @@ namespace qci
         VkCommandBuffer GetCommandBuffer(uint32_t index) const
         {
             return m_vFrames[index].m_CommandBuffer;
+        }
+
+        VkCommandBuffer GetOffscreenCommandBuffer(uint32_t index) const
+        {
+            return m_vFrames[index].m_OffscreenCommandBuffer;
         }
 
         void BeginFrame(uint32_t frameIndex) const;

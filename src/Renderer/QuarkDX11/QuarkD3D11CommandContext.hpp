@@ -210,6 +210,7 @@ namespace qci
             ID3D11Buffer* m_pPsConstantBuffer0 = nullptr;
             ID3D11Buffer* m_pPsLightConstantBuffer = nullptr;
             ID3D11SamplerState* m_pSampler0 = nullptr;
+            ID3D11SamplerState* m_pSampler6 = nullptr;
             ID3D11DepthStencilState* m_pDepthStencil = nullptr;
             ID3D11BlendState* m_pBlendState = nullptr;
             ID3D11ShaderResourceView* m_apSrvs[10] = {};

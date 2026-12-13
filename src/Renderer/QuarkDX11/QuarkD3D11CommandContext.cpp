@@ -620,6 +620,16 @@ namespace qci
             }
         };
 
+        auto bindSampler6 = [&]()
+        {
+            ID3D11SamplerState* pSampler = m_pPipeline->Sampler();
+            if (stateCache.m_pSampler6 != pSampler)
+            {
+                pCtx->PSSetSamplers(6, 1, &pSampler);
+                stateCache.m_pSampler6 = pSampler;
+            }
+        };
+
         auto bindSRVs = [&](ID3D11ShaderResourceView* const* ppResources, size_t count)
         {
             bool changed = !stateCache.m_SrvsValid;
@@ -661,9 +671,12 @@ namespace qci
                             D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST,
                             m_pPipeline->TexturedVertexShader3D(), m_pPipeline->TexturedPixelShader3D(),
                             *m_pPipeline->LightConstantBuffer());
-            ID3D11ShaderResourceView* apResources[2] = {draw.m_pShaderResource, draw.m_pNormalResource};
-            bindSRVs(apResources, 2);
+            ID3D11ShaderResourceView* apResources[7] = {
+                draw.m_pShaderResource, nullptr, nullptr, nullptr, nullptr, nullptr, draw.m_pNormalResource
+            };
+            bindSRVs(apResources, 7);
             bindSampler0();
+            bindSampler6();
         }
         else
         {

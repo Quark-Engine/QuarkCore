@@ -28,7 +28,7 @@ namespace qci
     };
 
     static constexpr uint32_t D3D12_INVALID_DESCRIPTOR = 0xFFFFFFFFu;
-    static constexpr uint32_t D3D12_FRAMES_IN_FLIGHT = 2;
+    static constexpr uint32_t D3D12_FRAMES_IN_FLIGHT = 3;
     static constexpr uint32_t D3D12_SRV_TABLE_SIZE = 11;
     static constexpr uint32_t D3D12_SAMPLER_TABLE_SIZE = 8;
     static constexpr DXGI_FORMAT D3D12_COLOR_FORMAT = DXGI_FORMAT_R8G8B8A8_UNORM;
