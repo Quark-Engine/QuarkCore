@@ -2119,6 +2119,12 @@ namespace qci
         Mat4 view = Mat4::lookAt(camera.position, camera.target, camera.up);
         float asp = (float)m_Width / (float)m_Height;
         Mat4 proj = Mat4::perspective(camera.fovy * PI / 180.f, asp, 0.1f, 1000.f);
+        if (camera.projection == CAMERA_ORTHOGRAPHIC)
+        {
+            const float halfHeight = std::max(camera.fovy * 0.5f, 0.001f);
+            const float halfWidth = halfHeight * asp;
+            proj = Mat4::ortho(-halfWidth, halfWidth, -halfHeight, halfHeight, 0.1f, 1000.f);
+        }
 
         Set3DView(view, proj);
 

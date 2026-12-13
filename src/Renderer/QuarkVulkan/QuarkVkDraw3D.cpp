@@ -1,5 +1,6 @@
 #include "QuarkVkRenderer.hpp"
 
+#include <algorithm>
 #include <cmath>
 
 namespace qci
@@ -139,17 +140,18 @@ namespace qci
         m_ViewMatrix = Mat4::lookAt(camera.position, camera.target, camera.up);
         m_ViewPos = camera.position;
 
+        float aspect = static_cast<float>(m_Width) / static_cast<float>(m_Height);
+        if (m_ActiveRenderTargetId != 0)
+        {
+            const auto rtIt = m_RenderTargets.find(m_ActiveRenderTargetId);
+            if (rtIt != m_RenderTargets.end() && rtIt->second.m_Width > 0 && rtIt->second.m_Height > 0)
+            {
+                aspect = static_cast<float>(rtIt->second.m_Width) / static_cast<float>(rtIt->second.m_Height);
+            }
+        }
+
         if (camera.projection == CAMERA_PERSPECTIVE)
         {
-            float aspect = static_cast<float>(m_Width) / static_cast<float>(m_Height);
-            if (m_ActiveRenderTargetId != 0)
-            {
-                const auto rtIt = m_RenderTargets.find(m_ActiveRenderTargetId);
-                if (rtIt != m_RenderTargets.end() && rtIt->second.m_Width > 0 && rtIt->second.m_Height > 0)
-                {
-                    aspect = static_cast<float>(rtIt->second.m_Width) / static_cast<float>(rtIt->second.m_Height);
-                }
-            }
             m_ProjectionMatrix = Mat4::perspectiveVulkan(
                 camera.fovy * PI / 180.0f,
                 aspect,
@@ -157,7 +159,12 @@ namespace qci
         }
         else
         {
-            m_ProjectionMatrix = Mat4::identity();
+            const float halfHeight = std::max(camera.fovy * 0.5f, 0.001f);
+            const float halfWidth = halfHeight * aspect;
+            m_ProjectionMatrix = Mat4::ortho(-halfWidth, halfWidth, -halfHeight, halfHeight, 0.1f, 1000.0f);
+            m_ProjectionMatrix.m[5] = -m_ProjectionMatrix.m[5];
+            m_ProjectionMatrix.m[10] = -1.0f / (1000.0f - 0.1f);
+            m_ProjectionMatrix.m[14] = -0.1f / (1000.0f - 0.1f);
         }
     }
 

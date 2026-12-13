@@ -725,9 +725,13 @@ namespace qci
         }
         else
         {
-            m_ProjectionMatrix = Mat4::ortho(
-                static_cast<float>(-activeWidth) * 0.5f, static_cast<float>(activeWidth) * 0.5f,
-                static_cast<float>(-activeHeight) * 0.5f, static_cast<float>(activeHeight) * 0.5f, 0.1f, 1000.0f);
+            const float aspect =
+                activeHeight > 0 ? static_cast<float>(activeWidth) / static_cast<float>(activeHeight) : 1.0f;
+            const float halfHeight = std::max(camera.fovy * 0.5f, 0.001f);
+            const float halfWidth = halfHeight * aspect;
+            m_ProjectionMatrix = Mat4::ortho(-halfWidth, halfWidth, -halfHeight, halfHeight, 0.1f, 1000.0f);
+            m_ProjectionMatrix.m[10] = -1.0f / (1000.0f - 0.1f);
+            m_ProjectionMatrix.m[14] = -0.1f / (1000.0f - 0.1f);
         }
     }
 

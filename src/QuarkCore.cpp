@@ -7796,7 +7796,7 @@ Vec3 GetWorldToScreen(Vec3 position, Camera3D camera)
     float ndcX, ndcY;
     if (camera.projection == CAMERA_ORTHOGRAPHIC)
     {
-        float os = camera.fovy > 0.f ? camera.fovy : 1.f;
+        float os = camera.fovy > 0.f ? camera.fovy * .5f : 1.f;
         ndcX = cX / (os * aspect);
         ndcY = cY / os;
     }
@@ -7829,6 +7829,15 @@ Ray GetScreenToWorldRayEx(Vec2 mouse, Camera3D camera, int width, int height)
         return ray;
 
     float aspect = sw / sh;
+    if (camera.projection == CAMERA_ORTHOGRAPHIC)
+    {
+        float viewH = camera.fovy > 0.f ? camera.fovy : 2.f;
+        float offsetX = (mouse.x / sw - .5f) * viewH * aspect;
+        float offsetY = (.5f - mouse.y / sh) * viewH;
+        ray.position = camera.position + right * offsetX + up * offsetY;
+        ray.direction = forward;
+        return ray;
+    }
     float fovRad = camera.fovy * 3.14159265359f / 180.f;
     float fovH = 2.f * std::tan(fovRad / 2.f);
     float fovW = fovH * aspect;
@@ -7864,7 +7873,7 @@ Vec2 GetWorldToScreenEx(Vec3 position, Camera3D camera, int width, int height)
     float ndcX, ndcY;
     if (camera.projection == CAMERA_ORTHOGRAPHIC)
     {
-        float os = camera.fovy > 0.f ? camera.fovy : 1.f;
+        float os = camera.fovy > 0.f ? camera.fovy * .5f : 1.f;
         ndcX = cX / (os * aspect);
         ndcY = cY / os;
     }
