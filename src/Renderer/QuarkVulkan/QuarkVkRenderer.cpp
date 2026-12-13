@@ -2283,7 +2283,9 @@ namespace qci
         beginInfo.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
         if (vkBeginCommandBuffer(offscreenCmd, &beginInfo) != VK_SUCCESS ||
             vkBeginCommandBuffer(cmd, &beginInfo) != VK_SUCCESS)
+        {
             return false;
+        }
 
         m_VkCommandContext.ResetFrameWorkerPools(m_CurrentFrame);
 
@@ -3012,9 +3014,8 @@ namespace qci
             rtPassInfo.clearValueCount = static_cast<uint32_t>(clearValues.size());
             rtPassInfo.pClearValues = clearValues.data();
             vkCmdBeginRenderPass(offscreenCmd, &rtPassInfo,
-                                 vPassSecondaryCmds.empty()
-                                     ? VK_SUBPASS_CONTENTS_INLINE
-                                     : VK_SUBPASS_CONTENTS_SECONDARY_COMMAND_BUFFERS);
+                                 vPassSecondaryCmds.empty() ? VK_SUBPASS_CONTENTS_INLINE
+                                                            : VK_SUBPASS_CONTENTS_SECONDARY_COMMAND_BUFFERS);
             if (!vPassSecondaryCmds.empty())
             {
                 vkCmdExecuteCommands(offscreenCmd, static_cast<uint32_t>(vPassSecondaryCmds.size()),
@@ -3023,7 +3024,9 @@ namespace qci
             vkCmdEndRenderPass(offscreenCmd);
         }
         if (vkEndCommandBuffer(offscreenCmd) != VK_SUCCESS)
+        {
             return false;
+        }
 
         vPassSecondaryCmds.clear();
         for (const SecondaryPassTask& task : vSecondaryTasks)
