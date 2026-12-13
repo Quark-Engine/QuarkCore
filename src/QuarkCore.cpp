@@ -59,6 +59,11 @@
 #include <AL/alc.h>
 
 #include <unordered_map>
+
+#ifdef PlaySound
+#undef PlaySound
+#endif
+
 using namespace qci;
 
 static void CopyFixedString(char* pDst, size_t dstSize, const char* pSrc)
