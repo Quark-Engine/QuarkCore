@@ -5,7 +5,6 @@
 - [ ] QuarkSL for multibackend shaders
 - [ ] OpenGL ES backend for mobile devices
 - [ ] DirectX 9 Backend
-- [ ] DirectX 12 Backend
 
 ### In Progress
 
@@ -19,3 +18,4 @@
 - [x] OpenGL Backend
 - [x] Vulkan Backend
 - [x] DirectX 11 Backend
+- [x] DirectX 12 Backend
