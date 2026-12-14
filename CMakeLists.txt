@@ -340,11 +340,10 @@ else()
         )
     elseif(WIN32)
         set_target_properties(SDL3::SDL3 PROPERTIES
-            IMPORTED_CONFIGURATIONS "DEBUG;RELEASE"
-            IMPORTED_IMPLIB_DEBUG   "${SDL3_EXTERNAL_DIR}/lib/debug/libSDL3.dll.a"
+            IMPORTED_CONFIGURATIONS "RELEASE"
             IMPORTED_IMPLIB_RELEASE "${SDL3_EXTERNAL_DIR}/lib/release/libSDL3.dll.a"
-            IMPORTED_LOCATION_DEBUG   "${SDL3_EXTERNAL_DIR}/lib/debug/SDL3.dll"
             IMPORTED_LOCATION_RELEASE "${SDL3_EXTERNAL_DIR}/lib/release/SDL3.dll"
+            MAP_IMPORTED_CONFIG_DEBUG Release
             MAP_IMPORTED_CONFIG_MINSIZEREL Release
             MAP_IMPORTED_CONFIG_RELWITHDEBINFO Release
         )
@@ -494,11 +493,10 @@ if(MSVC)
     )
 elseif(WIN32)
     set_target_properties(freetype PROPERTIES
-        IMPORTED_CONFIGURATIONS "DEBUG;RELEASE"
-        IMPORTED_IMPLIB_DEBUG   "${FREETYPE_EXTERNAL_DIR}/lib/debug/libfreetyped.dll.a"
+        IMPORTED_CONFIGURATIONS "RELEASE"
         IMPORTED_IMPLIB_RELEASE "${FREETYPE_EXTERNAL_DIR}/lib/release/libfreetype.dll.a"
-        IMPORTED_LOCATION_DEBUG   "${FREETYPE_EXTERNAL_DIR}/lib/debug/freetyped.dll"
         IMPORTED_LOCATION_RELEASE "${FREETYPE_EXTERNAL_DIR}/lib/release/freetype.dll"
+        MAP_IMPORTED_CONFIG_DEBUG Release
         MAP_IMPORTED_CONFIG_MINSIZEREL Release
         MAP_IMPORTED_CONFIG_RELWITHDEBINFO Release
     )
@@ -539,11 +537,10 @@ if(MSVC)
     )
 elseif(WIN32)
     set_target_properties(OpenAL::OpenAL PROPERTIES
-        IMPORTED_CONFIGURATIONS "DEBUG;RELEASE"
-        IMPORTED_IMPLIB_DEBUG   "${OPENAL_EXTERNAL_DIR}/lib/debug/libOpenAL32.dll.a"
+        IMPORTED_CONFIGURATIONS "RELEASE"
         IMPORTED_IMPLIB_RELEASE "${OPENAL_EXTERNAL_DIR}/lib/release/libOpenAL32.dll.a"
-        IMPORTED_LOCATION_DEBUG   "${OPENAL_EXTERNAL_DIR}/lib/debug/OpenAL32.dll"
         IMPORTED_LOCATION_RELEASE "${OPENAL_EXTERNAL_DIR}/lib/release/OpenAL32.dll"
+        MAP_IMPORTED_CONFIG_DEBUG Release
         MAP_IMPORTED_CONFIG_MINSIZEREL Release
         MAP_IMPORTED_CONFIG_RELWITHDEBINFO Release
     )
