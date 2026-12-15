@@ -469,6 +469,7 @@ namespace qci
             return m_MsaaSamples;
         }
         VkDescriptorSet GetTextureDescriptorSet(uint32_t textureId) const;
+        VkImageView GetTextureImageView(uint32_t textureId) const;
 
         TextureFilter m_TextureFilterMode = TEXTURE_FILTER_BILINEAR;
         int m_TextureWrapMode = TEXTURE_WRAP_REPEAT;

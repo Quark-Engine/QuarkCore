@@ -687,6 +687,12 @@ namespace qci
         return m_VkResources.DescriptorSet(textureId);
     }
 
+    VkImageView QuarkVkRenderer::GetTextureImageView(uint32_t textureId) const
+    {
+        const VkTextureData* pTexture = m_VkResources.Get(textureId);
+        return pTexture != nullptr ? pTexture->m_View : VK_NULL_HANDLE;
+    }
+
     void QuarkVkRenderer::CreateInstance()
     {
         if (m_Instance != VK_NULL_HANDLE)
@@ -708,7 +714,7 @@ namespace qci
             VK_KHR_GET_PHYSICAL_DEVICE_PROPERTIES_2_EXTENSION_NAME);
 #endif
 
-#ifdef _DEBUG
+#ifndef NDEBUG
         const char* pValidationLayer = "VK_LAYER_KHRONOS_validation";
         bool enableValidationLayer = false;
         const char* pValidationEnv = std::getenv("QUARK_VK_VALIDATION");
@@ -751,7 +757,7 @@ namespace qci
         createInfo.enabledExtensionCount = static_cast<uint32_t>(vExtensions.size());
         createInfo.ppEnabledExtensionNames = vExtensions.data();
 
-#ifdef _DEBUG
+#ifndef NDEBUG
         createInfo.enabledLayerCount = enableValidationLayer ? 1u : 0u;
         createInfo.ppEnabledLayerNames = enableValidationLayer ? &pValidationLayer : nullptr;
 #else

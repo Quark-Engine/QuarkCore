@@ -777,6 +777,12 @@ QCAPI VkSampleCountFlagBits GetVulkanMSAASamples();
  * @return Descriptor set, or VK_NULL_HANDLE if unavailable.
  */
 QCAPI VkDescriptorSet GetVulkanTextureDescriptorSet(uint32_t textureId);
+/**
+ * @brief Get the image view of a Vulkan texture.
+ * @param textureId QuarkCore texture ID.
+ * @return Image view in VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL when sampled, or VK_NULL_HANDLE if unavailable.
+ */
+QCAPI VkImageView GetVulkanTextureImageView(uint32_t textureId);
 
 using VulkanRenderCallback = void (*)(VkCommandBuffer commandBuffer);
 /**

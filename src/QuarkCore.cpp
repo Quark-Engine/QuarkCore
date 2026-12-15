@@ -1017,6 +1017,15 @@ VkDescriptorSet GetVulkanTextureDescriptorSet(uint32_t textureId)
     return VK_NULL_HANDLE;
 }
 
+VkImageView GetVulkanTextureImageView(uint32_t textureId)
+{
+    if (QuarkVkRenderer* renderer = GetVulkanRenderer())
+    {
+        return renderer->GetTextureImageView(textureId);
+    }
+    return VK_NULL_HANDLE;
+}
+
 static VulkanRenderCallback s_pfnVulkanRenderCallback = nullptr;
 
 void SetVulkanRenderCallback(VulkanRenderCallback callback)
