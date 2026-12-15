@@ -2742,7 +2742,9 @@ void SetAudioStreamPan(AudioStream stream, float pan)
 {
     if (stream.buffer)
     {
-        alSource3f(stream.buffer->m_Source, AL_POSITION, std::clamp(pan, -1.0f, 1.0f), 0.0f, 0.0f);
+        const float angle = std::clamp(pan, -1.0f, 1.0f) * 1.57079632679f;
+        alSourcei(stream.buffer->m_Source, AL_SOURCE_RELATIVE, AL_TRUE);
+        alSource3f(stream.buffer->m_Source, AL_POSITION, std::sin(angle), 0.0f, -std::cos(angle));
     }
 }
 
@@ -2784,6 +2786,51 @@ void SetSoundPitch(Sound sound, float pitch)
 void SetSoundPan(Sound sound, float pan)
 {
     SetAudioStreamPan(sound.stream, pan);
+}
+
+void SetSoundLooping(Sound sound, bool looping)
+{
+    if (sound.stream.buffer)
+    {
+        alSourcei(sound.stream.buffer->m_Source, AL_LOOPING, looping ? AL_TRUE : AL_FALSE);
+    }
+}
+
+bool IsSoundPaused(Sound sound)
+{
+    ALint state = 0;
+    if (sound.stream.buffer)
+    {
+        alGetSourcei(sound.stream.buffer->m_Source, AL_SOURCE_STATE, &state);
+    }
+    return state == AL_PAUSED;
+}
+
+float GetSoundTimePlayed(Sound sound)
+{
+    ALfloat seconds = 0.0f;
+    if (sound.stream.buffer)
+    {
+        alGetSourcef(sound.stream.buffer->m_Source, AL_SEC_OFFSET, &seconds);
+    }
+    return seconds;
+}
+
+void SeekSound(Sound sound, float position)
+{
+    if (sound.stream.buffer)
+    {
+        alSourcef(sound.stream.buffer->m_Source, AL_SEC_OFFSET, std::clamp(position, 0.0f, GetSoundTimeLength(sound)));
+    }
+}
+
+float GetSoundTimeLength(Sound sound)
+{
+    if (sound.stream.sampleRate == 0)
+    {
+        return 0.0f;
+    }
+    return static_cast<float>(sound.frameCount) / static_cast<float>(sound.stream.sampleRate);
 }
 
 unsigned char* LoadFileData(const char* pFileName, int* pDataSize)

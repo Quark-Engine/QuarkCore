@@ -2298,6 +2298,36 @@ QCAPI void SetSoundPitch(Sound sound, float pitch);
  * @param pan Pan value, typically in the range [-1.0, 1.0].
  */
 QCAPI void SetSoundPan(Sound sound, float pan);
+/**
+ * @brief Make a sound repeat seamlessly until it is stopped.
+ * @param sound Sound to modify.
+ * @param looping true to loop the sound.
+ */
+QCAPI void SetSoundLooping(Sound sound, bool looping);
+/**
+ * @brief Check whether a sound is paused.
+ * @param sound Sound to check.
+ * @return true if the sound is paused.
+ */
+QCAPI bool IsSoundPaused(Sound sound);
+/**
+ * @brief Get the current playback position of a sound.
+ * @param sound Sound to query.
+ * @return Position in seconds from the start of the sound.
+ */
+QCAPI float GetSoundTimePlayed(Sound sound);
+/**
+ * @brief Move the playback position of a sound.
+ * @param sound Sound to modify.
+ * @param position Position in seconds from the start of the sound.
+ */
+QCAPI void SeekSound(Sound sound, float position);
+/**
+ * @brief Get the total length of a sound.
+ * @param sound Sound to query.
+ * @return Length in seconds.
+ */
+QCAPI float GetSoundTimeLength(Sound sound);
 
 /**
  * @brief Load a file into a heap-allocated byte buffer.
