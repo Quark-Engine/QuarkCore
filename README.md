@@ -69,3 +69,7 @@ int main()
 Made for the **[Quark Engine](https://github.com/Quark-Engine/QuarkEngine)**
 
 </div>
+
+## License
+
+QuarkCore is licensed under the MIT License, see [LICENSE](LICENSE). Third-party components keep their own licenses, see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

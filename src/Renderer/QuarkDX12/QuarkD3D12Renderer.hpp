@@ -1,3 +1,45 @@
+/*
+    ========================================================
+
+        Quark Direct3D 12 Renderer
+        By Quark Engine Development Team
+
+    --------------------------------------------------------
+
+    Direct3D 12-based 2D/3D rendering backend for Quark Engine.
+
+    This file contains:
+        * D3D12 device, command queue and swap chain management
+        * Command list recording and fence-based frame synchronization
+        * Descriptor heap, texture and render texture management
+        * 2D batch rendering and 3D model/mesh rendering pipeline
+        * Shader compilation (D3DCompile) and pipeline state management
+        * Font atlas and text rendering
+        * Frame presentation, VSync control and frame pacing
+
+    Backend:
+        * Direct3D 12 (via d3d12.h)
+        * DXGI 1.6 (via dxgi1_6.h)
+        * SDL3 (window/surface creation)
+        * WRL ComPtr (Microsoft::WRL::ComPtr for COM resource management)
+
+    --------------------------------------------------------
+
+    THIRD-PARTY NOTICE:
+
+        Direct3D and the Direct3D logo are registered
+        trademarks of Microsoft Corporation.
+
+        Windows SDK is provided by Microsoft Corporation.
+        See: https://developer.microsoft.com/en-us/windows/downloads/windows-sdk/
+
+        Direct3D 12 is a proprietary graphics API developed
+        and maintained by Microsoft as part of DirectX.
+        See: https://learn.microsoft.com/en-us/windows/win32/direct3d12/
+
+    ========================================================
+*/
+
 #ifndef __QUARK_D3D12_RENDERER__
 #define __QUARK_D3D12_RENDERER__
 
