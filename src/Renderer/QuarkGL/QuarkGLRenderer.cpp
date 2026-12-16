@@ -1522,9 +1522,11 @@ namespace qci
         if (it == s_debugFonts.end() || m_Fonts.find(it->second.m_Id) == m_Fonts.end())
         {
             FontData fontData{};
-            if (!LoadFontInternal(nullptr, tahoma_ttf, static_cast<int>(tahoma_ttf_len), fontSize,
-                                  nullptr, 0, fontData))
+            if (!LoadFontInternal(nullptr, debug_font_ttf, static_cast<int>(debug_font_ttf_len), fontSize, nullptr, 0,
+                                  fontData))
+            {
                 return;
+            }
 
             IFont font{};
             font.m_Id = m_NextFontId++;

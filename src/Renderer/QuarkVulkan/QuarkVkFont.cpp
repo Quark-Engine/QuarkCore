@@ -428,10 +428,10 @@ namespace qci
         if (it == s_debugFonts.end())
         {
             FontData fontData{};
-            if (!LoadFontInternal(nullptr, tahoma_ttf, static_cast<int>(tahoma_ttf_len), fontSize,
-                                  nullptr, 0, fontData))
+            if (!LoadFontInternal(nullptr, debug_font_ttf, static_cast<int>(debug_font_ttf_len), fontSize, nullptr, 0,
+                                  fontData))
             {
-                TraceLog(LogLevel::Error, "FONT", TextFormat("[Vulkan] Failed to load Tahoma debug font at %d px.", fontSize));
+                TraceLog(LogLevel::Error, "FONT", TextFormat("[Vulkan] Failed to load debug font at %d px.", fontSize));
                 return;
             }
 

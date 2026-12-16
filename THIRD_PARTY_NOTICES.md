@@ -11,6 +11,8 @@ QuarkCore is licensed under the MIT License (see [LICENSE](LICENSE)). It uses th
 | SPIRV-Tools | Apache-2.0 | [licenses/SPIRV-Tools-LICENSE.txt](licenses/SPIRV-Tools-LICENSE.txt) |
 | glad 0.1.36 | MIT; generated code Apache-2.0 | [licenses/glad-LICENSE.txt](licenses/glad-LICENSE.txt) |
 | stb_image, stb_image_write | MIT or Public Domain | [licenses/stb-LICENSE.txt](licenses/stb-LICENSE.txt) |
+| Pixelify Sans 1.000 (font embedded in `src/Renderer/DefaultFont.h`) | SIL Open Font License 1.1 | [licenses/PixelifySans-OFL.txt](licenses/PixelifySans-OFL.txt) |
+| DejaVu Sans Condensed 2.37 (font embedded in `src/Renderer/DebugFont.h`) | Bitstream Vera Fonts License; DejaVu changes public domain | [licenses/DejaVu-LICENSE.txt](licenses/DejaVu-LICENSE.txt) |
 | assimp, curl, OpenSSL, libssh2, nghttp2/3, ngtcp2, c-ares, libpsl, brotli, bzip2, zlib, minizip, zstd, glslang, shaderc, SPIRV-Cross, gettext-runtime, libiconv, libunistring, libgcc, libstdc++, winpthreads | see each folder | [external/mingw64/share/licenses/](external/mingw64/share/licenses/) |
 
 Portions of this software are copyright (c) The FreeType Project (https://freetype.org). All rights reserved.
