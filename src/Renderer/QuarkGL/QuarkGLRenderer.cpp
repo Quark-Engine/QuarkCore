@@ -1224,7 +1224,7 @@ void QuarkGLRenderer::DrawDebugText(const char* text, int x, int y, int fontSize
     auto it = s_debugFonts.find(fontSize);
     if (it == s_debugFonts.end()) {
         FontData fontData{};
-        if (!LoadFontInternal(nullptr, tahoma_ttf, static_cast<int>(tahoma_ttf_len), fontSize,
+        if (!LoadFontInternal(nullptr, debug_font_ttf, static_cast<int>(debug_font_ttf_len), fontSize,
                               nullptr, 0, fontData)) return;
 
         IFont font{};

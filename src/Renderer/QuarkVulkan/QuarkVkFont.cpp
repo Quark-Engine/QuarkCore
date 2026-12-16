@@ -342,7 +342,7 @@ void QuarkVkRenderer::DrawDebugText(const char* text, int x, int y, int fontSize
     static std::unordered_map<int, IFont> s_debugFonts;
     auto it = s_debugFonts.find(fontSize);
     if (it == s_debugFonts.end()) {
-        IFont font = LoadFontFromMemory("ttf", tahoma_ttf, static_cast<int>(tahoma_ttf_len), fontSize, nullptr, 0);
+        IFont font = LoadFontFromMemory("ttf", debug_font_ttf, static_cast<int>(debug_font_ttf_len), fontSize, nullptr, 0);
         if (!font.IsValid()) {
             return;
         }
