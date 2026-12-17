@@ -1,7 +1,6 @@
 #ifndef __QUARK_I_RENDERER__
 #define __QUARK_I_RENDERER__
 
-#include "QuarkCore/Quark3D.hpp"
 #include "QuarkCore/QuarkCore.hpp"
 #include "QuarkFont.hpp"
 #include "QuarkTexture.hpp"
