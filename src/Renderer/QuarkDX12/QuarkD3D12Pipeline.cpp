@@ -517,6 +517,11 @@ namespace qci
                 depth.DepthWriteMask = D3D12_DEPTH_WRITE_MASK_ALL;
                 depth.DepthFunc = D3D12_COMPARISON_FUNC_LESS;
                 break;
+            case EDepthMode::TEST_ONLY:
+                depth.DepthEnable = TRUE;
+                depth.DepthWriteMask = D3D12_DEPTH_WRITE_MASK_ZERO;
+                depth.DepthFunc = D3D12_COMPARISON_FUNC_LESS;
+                break;
             case EDepthMode::STENCIL:
                 depth.DepthEnable = FALSE;
                 depth.DepthWriteMask = D3D12_DEPTH_WRITE_MASK_ZERO;

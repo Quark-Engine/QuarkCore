@@ -60,6 +60,7 @@ namespace qci
         TEST_WRITE,
         DISABLED,
         STENCIL,
+        TEST_ONLY,
     };
 
     struct SD3D12PipelineKey

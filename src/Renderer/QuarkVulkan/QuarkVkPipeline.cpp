@@ -364,6 +364,32 @@ namespace qci
                                                               VK_NULL_HANDLE, VK_NULL_HANDLE, false, true);
             m_OffscreenPipeline3DLines = Create3DPipeline(offscreenRenderPass, VK_PRIMITIVE_TOPOLOGY_LINE_LIST);
         }
+        for (size_t index = 0; index < TRANSPARENT_BLEND_MODES.size(); ++index)
+        {
+            const int blendMode = TRANSPARENT_BLEND_MODES[index];
+            m_aTransparent3D[index] = Create3DPipeline(renderPass, VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, VK_NULL_HANDLE,
+                                                       VK_NULL_HANDLE, false, false, blendMode, false);
+            m_aOffscreenTransparent3D[index] =
+                Create3DPipeline(offscreenRenderPass, VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, VK_NULL_HANDLE,
+                                 VK_NULL_HANDLE, false, false, blendMode, false);
+        }
+    }
+
+    size_t QuarkVkPipeline::TransparentBlendIndex(int blendMode)
+    {
+        switch (blendMode)
+        {
+        case BLEND_ADDITIVE:
+        case BLEND_ADD_COLORS:
+            return 1;
+        case BLEND_MULTIPLIED:
+        case BLEND_MOD_COLOR:
+            return 2;
+        case BLEND_SUBTRACT_COLORS:
+            return 3;
+        default:
+            return 0;
+        }
     }
 
     void QuarkVkPipeline::DestroyPipelines()
@@ -371,6 +397,18 @@ namespace qci
         if (m_Device == VK_NULL_HANDLE)
         {
             return;
+        }
+
+        for (auto* pPipelines : {&m_aTransparent3D, &m_aOffscreenTransparent3D})
+        {
+            for (VkPipeline& pipeline : *pPipelines)
+            {
+                if (pipeline != VK_NULL_HANDLE)
+                {
+                    vkDestroyPipeline(m_Device, pipeline, nullptr);
+                    pipeline = VK_NULL_HANDLE;
+                }
+            }
         }
 
         if (m_OffscreenPipeline2DNoColor != VK_NULL_HANDLE)
@@ -696,7 +734,9 @@ namespace qci
                                                  VkShaderModule vertexModule,
                                                  VkShaderModule fragmentModule,
                                                  bool gpuMeshTransform,
-                                                 bool backfaceCulling)
+                                                 bool backfaceCulling,
+                                                 int blendMode,
+                                                 bool depthWrite)
     {
         if (m_Device == VK_NULL_HANDLE || renderPass == VK_NULL_HANDLE)
         {
@@ -809,7 +849,7 @@ namespace qci
         VkPipelineDepthStencilStateCreateInfo depthStencil{};
         depthStencil.sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO;
         depthStencil.depthTestEnable = VK_TRUE;
-        depthStencil.depthWriteEnable = VK_TRUE;
+        depthStencil.depthWriteEnable = depthWrite ? VK_TRUE : VK_FALSE;
         depthStencil.depthCompareOp = VK_COMPARE_OP_LESS;
         depthStencil.depthBoundsTestEnable = VK_FALSE;
         depthStencil.stencilTestEnable = VK_FALSE;
@@ -821,7 +861,7 @@ namespace qci
                                               VK_COLOR_COMPONENT_A_BIT;
         colorBlendAttachment.blendEnable = VK_TRUE;
 
-        switch (m_BlendMode)
+        switch (blendMode)
         {
         case BLEND_ADDITIVE:
         case BLEND_ADD_COLORS:

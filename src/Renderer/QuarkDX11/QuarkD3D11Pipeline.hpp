@@ -114,6 +114,10 @@ namespace qci
         {
             return m_DepthStencilState.Get();
         }
+        ID3D11DepthStencilState* DepthReadOnlyState() const
+        {
+            return m_DepthReadOnlyState.Get();
+        }
         ID3D11Buffer* const* LightConstantBuffer() const
         {
             return m_LightConstantBuffer.GetAddressOf();
@@ -150,6 +154,7 @@ namespace qci
         Microsoft::WRL::ComPtr<ID3D11InputLayout> m_InputLayout3D;
         Microsoft::WRL::ComPtr<ID3D11DepthStencilState> m_DepthStencilState;
         Microsoft::WRL::ComPtr<ID3D11DepthStencilState> m_DepthStencilDisabledState;
+        Microsoft::WRL::ComPtr<ID3D11DepthStencilState> m_DepthReadOnlyState;
         Microsoft::WRL::ComPtr<ID3D11RasterizerState> m_RasterizerStateCull;
         Microsoft::WRL::ComPtr<ID3D11RasterizerState> m_RasterizerStateScissor;
         Microsoft::WRL::ComPtr<ID3D11Buffer> m_LightConstantBuffer;

@@ -350,6 +350,13 @@ namespace qci
             pDevice->CreateDepthStencilState(&depthStencilDescription, &m_DepthStencilState),
             "ID3D11Device::CreateDepthStencilState");
 
+        D3D11_DEPTH_STENCIL_DESC depthReadOnlyDescription = depthStencilDescription;
+        depthReadOnlyDescription.DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ZERO;
+
+        d3d11::ThrowIfFailed(
+            pDevice->CreateDepthStencilState(&depthReadOnlyDescription, &m_DepthReadOnlyState),
+            "ID3D11Device::CreateDepthStencilState read only");
+
         D3D11_DEPTH_STENCIL_DESC depthStencilDisabledDescription{};
         depthStencilDisabledDescription.DepthEnable = FALSE;
         depthStencilDisabledDescription.DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ZERO;

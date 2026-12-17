@@ -6636,6 +6636,18 @@ void DrawTriangle3D(Vec3 v1, Vec3 v2, Vec3 v3, Color color)
     DrawLine3D(v3, v1, color);
 }
 
+void DrawTexturedTriangles3D(Texture2D texture, const ColoredVertex3D* pVertices, int vertexCount)
+{
+    const int wholeVertexCount = vertexCount - vertexCount % 3;
+    if (!pVertices || wholeVertexCount <= 0)
+    {
+        return;
+    }
+
+    ITexture internalTexture{texture.id, texture.width, texture.height, texture.mipmaps, texture.format, texture.valid};
+    gRenderer.DrawTexturedTriangles3D(internalTexture, pVertices, wholeVertexCount);
+}
+
 void DrawTriangleStrip3D(const Vec3* pPoints, int pointCount, Color color)
 {
     if (!pPoints || pointCount < 3)

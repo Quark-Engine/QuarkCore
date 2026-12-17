@@ -204,6 +204,8 @@ namespace qci
         void UpdateMeshBuffer(Mesh& mesh, int index, const void* pData, int dataSize, int offset) override;
         void UnloadMesh(Mesh& mesh) override;
         void DrawMesh(const Mesh& mesh, const Material& material, const Mat4& transform) override;
+        void DrawTexturedTriangles3D(const ITexture& texture, const ColoredVertex3D* pVertices,
+                                     int vertexCount) override;
         void DrawMeshInstanced(const Mesh& mesh, const Material& material, const Mat4* pTransforms,
                                int instances) override;
 

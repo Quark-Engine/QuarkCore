@@ -464,6 +464,8 @@ namespace qci
             m_3D.triVBO = 0;
         }
 
+        QuarkGL3D::ReleaseColoredTriangles(m_3D);
+
         if (m_Context)
         {
             SDL_GL_DestroyContext(m_Context);
@@ -3646,6 +3648,18 @@ namespace qci
         }
 
         glBindVertexArray(0);
+    }
+
+    void QuarkGLRenderer::DrawTexturedTriangles3D(const ITexture& texture, const ColoredVertex3D* pVertices, int vertexCount)
+    {
+        FlushLines3D();
+        FlushTriangles3D();
+        if (!m_3D.m_Initialized)
+        {
+            Init3DState();
+        }
+
+        QuarkGL3D::DrawColoredTriangles(m_3D, m_CurrentMatrix, texture.IsValid() ? texture.m_Id : 0u, pVertices, vertexCount);
     }
 
     void QuarkGLRenderer::DrawMeshInstanced(const Mesh& mesh, const Material& material, const Mat4* pTransforms, int instances)

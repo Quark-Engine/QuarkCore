@@ -74,7 +74,7 @@ namespace qci
         }
         void SubmitQueued3D(size_t vertexOffsetFloats, UINT vertexCount, D3D_PRIMITIVE_TOPOLOGY topology);
         void SubmitQueued3DTextured(size_t vertexOffsetFloats, UINT vertexCount, SD3D12Texture* pShaderResource,
-                                    SD3D12Texture* pNormalResource);
+                                    SD3D12Texture* pNormalResource, bool transparent = false);
         void SubmitQueued3DShader(size_t vertexOffsetFloats, UINT vertexCount, const SShaderOverride& shaderOverride);
         UINT Append3DInstances(const SInstanceTransform* pInstances, UINT count);
         UINT Free3DInstanceSlots() const;
@@ -189,6 +189,7 @@ namespace qci
             bool m_Indexed = false;
             bool m_UseGpuInstancing = false;
             bool m_BackfaceCulling = false;
+            bool m_DepthReadOnly = false;
         };
 
         struct SUploadPage

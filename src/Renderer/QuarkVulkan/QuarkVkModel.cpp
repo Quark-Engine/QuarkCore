@@ -1179,6 +1179,50 @@ namespace qci
         pDrawItems->push_back(cpuItem);
     }
 
+    void QuarkVkRenderer::DrawTexturedTriangles3D(const ITexture& texture, const ColoredVertex3D* pVertices, int vertexCount)
+    {
+        std::array<MaterialMap, MATERIAL_MAP_BRDF + 1> aMaps{};
+        MaterialMap& albedoMap = aMaps[MATERIAL_MAP_ALBEDO];
+        albedoMap.texture.id = texture.m_Id;
+        albedoMap.texture.width = texture.m_Width;
+        albedoMap.texture.height = texture.m_Height;
+        albedoMap.texture.valid = texture.IsValid();
+        Material material{};
+        material.maps = aMaps.data();
+
+        auto& vVertices = GetActive3DTriangleVertices();
+        const size_t firstVertex = vVertices.size();
+        const size_t totalVertices = static_cast<size_t>(vertexCount);
+        vVertices.resize(firstVertex + totalVertices);
+        Vk3DVertex* pOutput = vVertices.data() + firstVertex;
+        m_ThreadPool.ParallelFor(totalVertices, 512u, [&](uint32_t, size_t begin, size_t end)
+                                 {
+                                     for (size_t index = begin; index < end; ++index)
+                                     {
+                                         pOutput[index] = Transform3DVertex(pVertices[index].position, pVertices[index].color);
+                                         pOutput[index].m_U = pVertices[index].texCoord.x;
+                                         pOutput[index].m_V = pVertices[index].texCoord.y;
+                                     }
+                                 });
+
+        Vk3DDrawItem drawItem{};
+        drawItem.m_DescriptorSet = CreateMaterialDescriptorSet(material);
+        drawItem.m_FirstVertex = static_cast<uint32_t>(firstVertex);
+        drawItem.m_VertexCount = static_cast<uint32_t>(totalVertices);
+        drawItem.m_Transparent = true;
+        drawItem.m_BlendMode = m_VkPipeline.GetBlendMode();
+
+        const auto renderTargetIt = m_RenderTargets.find(m_ActiveRenderTargetId);
+        if (m_ActiveRenderTargetId != 0 && renderTargetIt != m_RenderTargets.end())
+        {
+            renderTargetIt->second.m_vDrawItems3D.push_back(drawItem);
+        }
+        else
+        {
+            m_Main3DBatch.m_vDrawItems.push_back(drawItem);
+        }
+    }
+
     void QuarkVkRenderer::DrawMeshInstanced(const Mesh& mesh, const Material& material, const Mat4* pTransforms, int instances)
     {
         if (!pTransforms || instances <= 0 || !mesh.vertices || mesh.vertexCount <= 0)

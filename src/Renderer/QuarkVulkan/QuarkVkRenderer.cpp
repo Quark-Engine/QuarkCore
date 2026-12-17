@@ -2733,6 +2733,10 @@ namespace qci
                                 itemPipeline = shaderPipe;
                             }
                         }
+                        if (item.m_Transparent)
+                        {
+                            itemPipeline = m_VkPipeline.GetTransparent3D(item.m_BlendMode, task.m_IsOffscreen);
+                        }
                         if (itemPipeline == VK_NULL_HANDLE || descriptorSet == VK_NULL_HANDLE)
                         {
                             cursor = std::max(cursor, item.m_FirstVertex + (item.m_GpuMesh ? 0u : item.m_VertexCount));

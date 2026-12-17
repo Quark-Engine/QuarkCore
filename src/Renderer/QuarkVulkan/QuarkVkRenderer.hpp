@@ -151,6 +151,8 @@ namespace qci
         std::array<float, 4> m_aUvParams{};
         std::array<float, 4> m_aEmissionParams{};
         std::array<float, 4> m_aPbrParams{};
+        bool m_Transparent = false;
+        int m_BlendMode = BLEND_ALPHA;
     };
 
     struct VkGpuMeshData
@@ -411,6 +413,7 @@ namespace qci
         void UnloadMesh(Mesh& mesh) override;
         void DrawMesh(const Mesh& mesh, const Material& material, const Mat4& transform) override;
         void DrawMeshInstanced(const Mesh& mesh, const Material& material, const Mat4* pTransforms, int instances) override;
+        void DrawTexturedTriangles3D(const ITexture& texture, const ColoredVertex3D* pVertices, int vertexCount) override;
 
         void RefreshViewport() override;
 

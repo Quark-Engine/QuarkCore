@@ -2865,6 +2865,48 @@ namespace qci
             false);
     }
 
+    void QuarkD3D11Renderer::DrawTexturedTriangles3D(const ITexture& texture, const ColoredVertex3D* pVertices,
+                                                  int vertexCount)
+    {
+        constexpr size_t FLOATS_PER_VERTEX = 22;
+        auto* pTextureResource = texture.IsValid() ? m_Resources.ShaderResource(texture.m_Id) : nullptr;
+        if (!pTextureResource && m_WhiteShaderTexture.IsValid())
+        {
+            pTextureResource = m_Resources.ShaderResource(m_WhiteShaderTexture.m_Id);
+        }
+
+        const size_t totalVertices = static_cast<size_t>(vertexCount);
+        const size_t sliceOffset =
+            m_Commands.Allocate3DVertexSlice(static_cast<UINT>(totalVertices), static_cast<UINT>(FLOATS_PER_VERTEX));
+        float* pOutput = m_Commands.Get3DVertexPtr(sliceOffset);
+        const Mat4 mvp = CurrentMVP();
+        m_ThreadPool.ParallelFor(totalVertices, 512,
+                                 [&](uint32_t, size_t begin, size_t end)
+                                 {
+                                     for (size_t index = begin; index < end; ++index)
+                                     {
+                                         const ColoredVertex3D& source = pVertices[index];
+                                         const Vec4 clip = mvp * Vec4{source.position.x, source.position.y,
+                                                                      source.position.z, 1.0f};
+                                         float* pVertex = pOutput + index * FLOATS_PER_VERTEX;
+                                         std::fill_n(pVertex, FLOATS_PER_VERTEX, 0.0f);
+                                         pVertex[0] = clip.x;
+                                         pVertex[1] = clip.y;
+                                         pVertex[2] = clip.z;
+                                         pVertex[3] = clip.w;
+                                         pVertex[4] = source.texCoord.x;
+                                         pVertex[5] = source.texCoord.y;
+                                         pVertex[6] = source.color.r / 255.0f;
+                                         pVertex[7] = source.color.g / 255.0f;
+                                         pVertex[8] = source.color.b / 255.0f;
+                                         pVertex[9] = source.color.a / 255.0f;
+                                     }
+                                 });
+
+        m_Commands.SubmitQueued3DTextured(sliceOffset, static_cast<UINT>(totalVertices), pTextureResource, nullptr,
+                                          true);
+    }
+
     void QuarkD3D11Renderer::DrawMeshInstanced(const Mesh& mesh, const Material& material, const Mat4* pTransforms,
                                                int instances)
     {

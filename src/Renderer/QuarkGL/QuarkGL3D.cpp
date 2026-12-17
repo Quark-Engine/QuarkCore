@@ -49,6 +49,85 @@ namespace qci
             }
         )";
 
+        static const char* s_pColoredVS3D = R"(
+            #version 330 core
+
+            layout(location=0) in vec3 aPosition;
+            layout(location=1) in vec2 aTexCoord;
+            layout(location=2) in vec4 aColor;
+
+            out vec2 vTexCoord;
+            out vec4 vColor;
+
+            uniform mat4 uMvp;
+
+            void main() {
+                vTexCoord = aTexCoord;
+                vColor = aColor;
+                gl_Position = uMvp * vec4(aPosition, 1.0);
+            }
+        )";
+
+        static const char* s_pColoredFS3D = R"(
+            #version 330 core
+
+            in vec2 vTexCoord;
+            in vec4 vColor;
+
+            out vec4 FragColor;
+
+            uniform sampler2D uTexture;
+
+            void main() {
+                FragColor = texture(uTexture, vTexCoord) * vColor;
+            }
+        )";
+
+        static GLuint LinkProgram(const char* pVertexSource, const char* pFragmentSource)
+        {
+            const GLuint vs = glCreateShader(GL_VERTEX_SHADER);
+            glShaderSource(vs, 1, &pVertexSource, nullptr);
+            glCompileShader(vs);
+
+            const GLuint fs = glCreateShader(GL_FRAGMENT_SHADER);
+            glShaderSource(fs, 1, &pFragmentSource, nullptr);
+            glCompileShader(fs);
+
+            const GLuint program = glCreateProgram();
+            glAttachShader(program, vs);
+            glAttachShader(program, fs);
+            glLinkProgram(program);
+
+            glDeleteShader(vs);
+            glDeleteShader(fs);
+            return program;
+        }
+
+        static void InitColoredTriangles(Model3DState& state)
+        {
+            state.m_ColoredShader = LinkProgram(s_pColoredVS3D, s_pColoredFS3D);
+            state.m_ColoredMvpLoc = glGetUniformLocation(state.m_ColoredShader, "uMvp");
+            glUseProgram(state.m_ColoredShader);
+            glUniform1i(glGetUniformLocation(state.m_ColoredShader, "uTexture"), 0);
+
+            glGenVertexArrays(1, &state.m_ColoredVAO);
+            glGenBuffers(1, &state.m_ColoredVBO);
+            glBindVertexArray(state.m_ColoredVAO);
+            glBindBuffer(GL_ARRAY_BUFFER, state.m_ColoredVBO);
+
+            constexpr GLsizei STRIDE = sizeof(ColoredVertex3D);
+            glEnableVertexAttribArray(0);
+            glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, STRIDE,
+                                  reinterpret_cast<void*>(offsetof(ColoredVertex3D, position)));
+            glEnableVertexAttribArray(1);
+            glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, STRIDE,
+                                  reinterpret_cast<void*>(offsetof(ColoredVertex3D, texCoord)));
+            glEnableVertexAttribArray(2);
+            glVertexAttribPointer(2, 4, GL_UNSIGNED_BYTE, GL_TRUE, STRIDE,
+                                  reinterpret_cast<void*>(offsetof(ColoredVertex3D, color)));
+            glBindVertexArray(0);
+        }
+
         static void SetUniformMatrix(GLint location, const Mat4& matrix)
         {
             if (location >= 0)
@@ -119,22 +198,54 @@ namespace qci
 
     GLuint QuarkGL3D::Compile3DShader()
     {
-        GLuint vs = glCreateShader(GL_VERTEX_SHADER);
-        glShaderSource(vs, 1, &s_pVS3D, nullptr);
-        glCompileShader(vs);
+        return LinkProgram(s_pVS3D, s_pFS3D);
+    }
 
-        GLuint fs = glCreateShader(GL_FRAGMENT_SHADER);
-        glShaderSource(fs, 1, &s_pFS3D, nullptr);
-        glCompileShader(fs);
+    void QuarkGL3D::DrawColoredTriangles(Model3DState& state, const Mat4& currentMatrix, GLuint textureId,
+                                         const ColoredVertex3D* pVertices, int vertexCount)
+    {
+        if (state.m_ColoredShader == 0)
+        {
+            InitColoredTriangles(state);
+        }
 
-        GLuint program = glCreateProgram();
-        glAttachShader(program, vs);
-        glAttachShader(program, fs);
-        glLinkProgram(program);
+        const GLboolean cullingEnabled = glIsEnabled(GL_CULL_FACE);
+        glDisable(GL_CULL_FACE);
+        glDepthMask(GL_FALSE);
 
-        glDeleteShader(vs);
-        glDeleteShader(fs);
-        return program;
+        glUseProgram(state.m_ColoredShader);
+        SetUniformMatrix(state.m_ColoredMvpLoc, state.m_ProjectionMatrix * state.m_ViewMatrix * currentMatrix);
+        glActiveTexture(GL_TEXTURE0);
+        glBindTexture(GL_TEXTURE_2D, textureId != 0 ? textureId : state.m_WhiteTexture);
+
+        glBindVertexArray(state.m_ColoredVAO);
+        glBindBuffer(GL_ARRAY_BUFFER, state.m_ColoredVBO);
+        glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(static_cast<size_t>(vertexCount) * sizeof(ColoredVertex3D)),
+                     pVertices, GL_STREAM_DRAW);
+        glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(vertexCount));
+        RecordDebugRenderDraw(static_cast<std::uint64_t>(vertexCount));
+        glBindVertexArray(0);
+
+        glDepthMask(GL_TRUE);
+        if (cullingEnabled)
+        {
+            glEnable(GL_CULL_FACE);
+        }
+        glUseProgram(state.m_Shader3D);
+    }
+
+    void QuarkGL3D::ReleaseColoredTriangles(Model3DState& state)
+    {
+        if (state.m_ColoredShader != 0)
+        {
+            glDeleteProgram(state.m_ColoredShader);
+            glDeleteVertexArrays(1, &state.m_ColoredVAO);
+            glDeleteBuffers(1, &state.m_ColoredVBO);
+        }
+        state.m_ColoredShader = 0;
+        state.m_ColoredVAO = 0;
+        state.m_ColoredVBO = 0;
+        state.m_ColoredMvpLoc = -1;
     }
 
     void QuarkGL3D::Init3DGeometry(Model3DState& state)

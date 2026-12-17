@@ -3,6 +3,8 @@
 
 #include "QuarkVkCommon.hpp"
 
+#include <array>
+
 namespace qci
 {
     struct VkBatchVertex
@@ -169,6 +171,12 @@ namespace qci
             return m_OffscreenPipeline3DLines;
         }
 
+        VkPipeline GetTransparent3D(int blendMode, bool offscreen) const
+        {
+            const size_t index = TransparentBlendIndex(blendMode);
+            return offscreen ? m_aOffscreenTransparent3D[index] : m_aTransparent3D[index];
+        }
+
         VkPipeline Create2DPipeline(VkRenderPass renderPass,
                                     VkShaderModule vertexModule = VK_NULL_HANDLE,
                                     VkShaderModule fragmentModule = VK_NULL_HANDLE,
@@ -179,9 +187,15 @@ namespace qci
                                     VkShaderModule vertexModule = VK_NULL_HANDLE,
                                     VkShaderModule fragmentModule = VK_NULL_HANDLE,
                                     bool gpuMeshTransform = false,
-                                    bool backfaceCulling = false);
+                                    bool backfaceCulling = false,
+                                    int blendMode = BLEND_ALPHA,
+                                    bool depthWrite = true);
 
     private:
+        static constexpr std::array<int, 4> TRANSPARENT_BLEND_MODES{BLEND_ALPHA, BLEND_ADDITIVE, BLEND_MULTIPLIED,
+                                                                   BLEND_SUBTRACT_COLORS};
+
+        static size_t TransparentBlendIndex(int blendMode);
         void EnsureLayouts();
 
         VkDevice m_Device = VK_NULL_HANDLE;
@@ -208,6 +222,8 @@ namespace qci
         VkPipeline m_OffscreenPipeline3DTri = VK_NULL_HANDLE;
         VkPipeline m_OffscreenPipeline3DTriCulled = VK_NULL_HANDLE;
         VkPipeline m_OffscreenPipeline3DLines = VK_NULL_HANDLE;
+        std::array<VkPipeline, TRANSPARENT_BLEND_MODES.size()> m_aTransparent3D{};
+        std::array<VkPipeline, TRANSPARENT_BLEND_MODES.size()> m_aOffscreenTransparent3D{};
     };
 } // qci
 #endif // __QUARK_VK_PIPELINE__

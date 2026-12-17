@@ -305,7 +305,7 @@ namespace qci
 
     void D3D11CommandContext::SubmitQueued3DTextured(size_t vertexOffsetFloats, UINT vertexCount,
                                                      ID3D11ShaderResourceView* pShaderResource,
-                                                     ID3D11ShaderResourceView* pNormalResource)
+                                                     ID3D11ShaderResourceView* pNormalResource, bool transparent)
     {
         if (!m_pContext || !m_pPipeline || !m_pResources || vertexCount == 0)
         {
@@ -317,7 +317,7 @@ namespace qci
             Flush2DBatch();
         }
 
-        const bool culling = m_pPipeline->BackfaceCulling();
+        const bool culling = !transparent && m_pPipeline->BackfaceCulling();
         if (!m_vQueued3DDraws.empty())
         {
             Queued3DDraw& prev = m_vQueued3DDraws.back();
@@ -325,6 +325,7 @@ namespace qci
                 prev.m_pShaderResource == pShaderResource &&
                 prev.m_pNormalResource == pNormalResource &&
                 prev.m_BackfaceCulling == culling &&
+                prev.m_DepthReadOnly == transparent &&
                 (prev.m_VertexOffsetFloats + static_cast<size_t>(prev.m_VertexCount) * 22 == vertexOffsetFloats))
             {
                 prev.m_VertexCount += vertexCount;
@@ -340,6 +341,7 @@ namespace qci
         draw.m_pShaderResource = pShaderResource;
         draw.m_pNormalResource = pNormalResource;
         draw.m_BackfaceCulling = culling;
+        draw.m_DepthReadOnly = transparent;
         m_vQueued3DDraws.push_back(draw);
     }
 
@@ -596,7 +598,8 @@ namespace qci
                 pCtx->PSSetConstantBuffers(1, 1, &pLightCB);
                 stateCache.m_pPsLightConstantBuffer = pLightCB;
             }
-            ID3D11DepthStencilState* pDsState = m_pPipeline->DepthStencilState();
+            ID3D11DepthStencilState* pDsState =
+                draw.m_DepthReadOnly ? m_pPipeline->DepthReadOnlyState() : m_pPipeline->DepthStencilState();
             if (stateCache.m_pDepthStencil != pDsState)
             {
                 pCtx->OMSetDepthStencilState(pDsState, 0);

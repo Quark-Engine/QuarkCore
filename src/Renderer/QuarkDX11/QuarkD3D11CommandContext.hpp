@@ -73,7 +73,7 @@ namespace qci
         void SubmitQueued3D(size_t vertexOffsetFloats, UINT vertexCount, D3D_PRIMITIVE_TOPOLOGY topology);
         void SubmitQueued3DTextured(size_t vertexOffsetFloats, UINT vertexCount,
                                     ID3D11ShaderResourceView* pShaderResource,
-                                    ID3D11ShaderResourceView* pNormalResource);
+                                    ID3D11ShaderResourceView* pNormalResource, bool transparent = false);
         void SubmitQueued3DShader(size_t vertexOffsetFloats, UINT vertexCount,
                                   const ShaderOverride& shaderOverride);
         struct InstanceTransform
@@ -185,6 +185,7 @@ namespace qci
             bool m_Indexed = false;
             bool m_UseGpuInstancing = false;
             bool m_BackfaceCulling = false;
+            bool m_DepthReadOnly = false;
         };
 
         struct DeferredWorkerContext

@@ -29,6 +29,10 @@ namespace qci
 
         GLuint m_LineVAO = 0, lineVBO = 0;
         GLuint m_TriVAO = 0, triVBO = 0;
+        GLuint m_ColoredShader = 0;
+        GLint m_ColoredMvpLoc = -1;
+        GLuint m_ColoredVAO = 0;
+        GLuint m_ColoredVBO = 0;
         GLuint m_InstanceVBO = 0;
         size_t m_InstanceVBOCapacity = 0;
         std::vector<Vertex3D> m_vLineVertices;
@@ -46,6 +50,9 @@ namespace qci
         static void Init3DState(Model3DState& state);
         static void Init3DGeometry(Model3DState& state);
         static GLuint Compile3DShader();
+        static void DrawColoredTriangles(Model3DState& state, const Mat4& currentMatrix, GLuint textureId,
+                                         const ColoredVertex3D* pVertices, int vertexCount);
+        static void ReleaseColoredTriangles(Model3DState& state);
         static void Set3DView(Model3DState& state, const Mat4& view, const Mat4& projection);
         static Vec3 TransformPoint(const Mat4& matrix, const Vec3& point);
         static Mat4 ApplyCurrentMatrix(const Mat4& current, const Mat4& transform);

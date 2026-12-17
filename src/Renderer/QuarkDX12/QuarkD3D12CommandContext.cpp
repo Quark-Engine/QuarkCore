@@ -946,7 +946,8 @@ namespace qci
     }
 
     void CD3D12CommandContext::SubmitQueued3DTextured(size_t vertexOffsetFloats, UINT vertexCount,
-                                                      SD3D12Texture* pShaderResource, SD3D12Texture* pNormalResource)
+                                                      SD3D12Texture* pShaderResource, SD3D12Texture* pNormalResource,
+                                                      bool transparent)
     {
         if (!m_pPipeline || vertexCount == 0)
         {
@@ -958,12 +959,13 @@ namespace qci
             Flush2DBatch();
         }
 
-        const bool culling = m_pPipeline->BackfaceCulling();
+        const bool culling = !transparent && m_pPipeline->BackfaceCulling();
         if (!m_vQueued3DDraws.empty())
         {
             SQueued3DDraw& prev = m_vQueued3DDraws.back();
             if (prev.m_Mode == EQueued3DMode::TEXTURED && prev.m_pShaderResource == pShaderResource &&
                 prev.m_pNormalResource == pNormalResource && prev.m_BackfaceCulling == culling &&
+                prev.m_DepthReadOnly == transparent &&
                 prev.m_VertexOffsetFloats + static_cast<size_t>(prev.m_VertexCount) * TEXTURED_STRIDE_FLOATS ==
                     vertexOffsetFloats)
             {
@@ -980,6 +982,7 @@ namespace qci
         draw.m_pShaderResource = pShaderResource;
         draw.m_pNormalResource = pNormalResource;
         draw.m_BackfaceCulling = culling;
+        draw.m_DepthReadOnly = transparent;
         m_vQueued3DDraws.push_back(draw);
     }
 
@@ -1191,8 +1194,9 @@ namespace qci
         }
 
         const D3D12_GPU_DESCRIPTOR_HANDLE table = useTable ? BuildSrvTable(aSources) : D3D12_GPU_DESCRIPTOR_HANDLE{};
+        const EDepthMode depthMode = draw.m_DepthReadOnly ? EDepthMode::TEST_ONLY : EDepthMode::TEST_WRITE;
         if (!BindPipeline(*pProgram, draw.m_Topology, draw.m_BackfaceCulling,
-                          m_HasActiveDsv ? EDepthMode::TEST_WRITE : EDepthMode::DISABLED, true))
+                          m_HasActiveDsv ? depthMode : EDepthMode::DISABLED, true))
         {
             return;
         }

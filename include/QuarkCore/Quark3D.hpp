@@ -42,6 +42,16 @@ struct Vertex3D
 };
 
 /**
+ * @brief Vertex with its own color, used by DrawTexturedTriangles3D().
+ */
+struct ColoredVertex3D
+{
+    Vec3 position;
+    Vec2 texCoord;
+    Color color;
+};
+
+/**
  * @brief Ray for raycasting operations.
  */
 struct Ray
@@ -459,6 +469,18 @@ QCAPI void DrawLine3D(Vec3 startPos, Vec3 endPos, Color color);
 QCAPI void DrawPoint3D(Vec3 position, Color color);
 QCAPI void DrawCircle3D(Vec3 center, float radius, Vec3 rotationAxis, float rotationAngle, Color color);
 QCAPI void DrawTriangle3D(Vec3 v1, Vec3 v2, Vec3 v3, Color color);
+
+/**
+ * @brief Draw unlit, textured, transparent triangles in one batch.
+ *
+ * Uses the mode set by BeginBlendMode(). Triangles are hidden by nearer geometry, but do not write
+ * depth themselves, and both sides are visible. Sort them back to front when the blend mode needs it.
+ *
+ * @param texture Texture to apply; an invalid texture draws plain vertex colors.
+ * @param pVertices Triangle list, three vertices per triangle.
+ * @param vertexCount Number of vertices; an incomplete last triangle is ignored.
+ */
+QCAPI void DrawTexturedTriangles3D(Texture2D texture, const ColoredVertex3D* pVertices, int vertexCount);
 QCAPI void DrawTriangleStrip3D(const Vec3* pPoints, int pointCount, Color color);
 QCAPI void DrawCapsule(Vec3 startPos, Vec3 endPos, float radius, int rings, int slices, Color color);
 QCAPI void DrawCapsuleWires(Vec3 startPos, Vec3 endPos, float radius, int rings, int slices, Color color);
