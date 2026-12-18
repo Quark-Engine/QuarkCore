@@ -1,12 +1,13 @@
 #include "QuarkVkPipeline.hpp"
+#include "../QuarkShaderDiskCache.hpp"
 
 #include <shaderc/shaderc.hpp>
 #include <algorithm>
 #include <array>
 #include <cstddef>
+#include <cstdint>
 #include <cstring>
-#include <filesystem>
-#include <fstream>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <unordered_map>
@@ -130,41 +131,14 @@ namespace qci
                 return cached->second;
             }
 
-            const auto hashText = [](const std::string& text)
+            const std::string diskKey = "vulkan-builtin\n" + cacheKey;
+            if (const std::optional<std::vector<std::uint8_t>> cached = CShaderDiskCache::Load(diskKey);
+                cached && cached->size() % sizeof(uint32_t) == 0)
             {
-                uint64_t hash = 14695981039346656037ull;
-                for (unsigned char character : text)
-                {
-                    hash ^= character;
-                    hash *= 1099511628211ull;
-                }
-                return hash;
-            };
-            const auto cacheFile = [&]() -> std::filesystem::path
-            {
-                std::error_code error;
-                const std::filesystem::path directory =
-                    std::filesystem::temp_directory_path(error) / "QuarkCore" / "shader-cache";
-                if (error)
-                {
-                    return {};
-                }
-                return directory / (std::to_string(hashText(cacheKey)) + ".spv");
-            };
-            const std::filesystem::path path = cacheFile();
-            if (!path.empty())
-            {
-                std::ifstream file(path, std::ios::binary);
-                uint32_t wordCount = 0;
-                if (file && file.read(reinterpret_cast<char*>(&wordCount), sizeof(wordCount)) && wordCount > 0)
-                {
-                    std::vector<uint32_t> vSpirv(wordCount);
-                    if (file.read(reinterpret_cast<char*>(vSpirv.data()), static_cast<std::streamsize>(vSpirv.size() * sizeof(uint32_t))))
-                    {
-                        s_Cache.emplace(cacheKey, vSpirv);
-                        return vSpirv;
-                    }
-                }
+                std::vector<uint32_t> vSpirv(cached->size() / sizeof(uint32_t));
+                std::memcpy(vSpirv.data(), cached->data(), cached->size());
+                s_Cache.emplace(cacheKey, vSpirv);
+                return vSpirv;
             }
 
             shaderc::Compiler compiler;
@@ -176,18 +150,7 @@ namespace qci
                 throw std::runtime_error(std::string("Failed to compile runtime Vulkan ") + pStageName + ": " + result.GetErrorMessage());
             }
             std::vector<uint32_t> vSpirv(result.cbegin(), result.cend());
-            if (!path.empty())
-            {
-                std::error_code error;
-                std::filesystem::create_directories(path.parent_path(), error);
-                std::ofstream file(path, std::ios::binary | std::ios::trunc);
-                const uint32_t wordCount = static_cast<uint32_t>(vSpirv.size());
-                if (file && file.write(reinterpret_cast<const char*>(&wordCount), sizeof(wordCount)))
-                {
-                    file.write(reinterpret_cast<const char*>(vSpirv.data()),
-                               static_cast<std::streamsize>(vSpirv.size() * sizeof(uint32_t)));
-                }
-            }
+            CShaderDiskCache::Store(diskKey, vSpirv.data(), vSpirv.size() * sizeof(uint32_t));
             s_Cache.emplace(cacheKey, vSpirv);
             return vSpirv;
         }

@@ -1,13 +1,15 @@
 #include <spirv_cross/spirv_glsl.hpp>
 
 #include "QuarkVkShaderCompiler.hpp"
+#include "../QuarkShaderDiskCache.hpp"
 
 #include <shaderc/shaderc.hpp>
 
 #include <cstdint>
-#include <filesystem>
+#include <cstring>
 #include <fstream>
 #include <iterator>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <unordered_map>
@@ -81,33 +83,15 @@ namespace qci
                 return true;
             }
 
-            uint64_t hash = 14695981039346656037ull;
-            for (unsigned char character : cacheKey)
+            const std::string diskKey = "vulkan-user\n" + cacheKey;
+            if (const std::optional<std::vector<std::uint8_t>> cached = CShaderDiskCache::Load(diskKey);
+                cached && cached->size() % sizeof(uint32_t) == 0)
             {
-                hash ^= character;
-                hash *= 1099511628211ull;
-            }
-
-            std::error_code error;
-            const std::filesystem::path cachePath =
-                std::filesystem::temp_directory_path(error) / "QuarkCore" / "shader-cache" /
-                ("user-" + std::to_string(hash) + ".spv");
-            if (!error)
-            {
-                std::ifstream file(cachePath, std::ios::binary);
-                uint32_t wordCount = 0;
-                if (file && file.read(reinterpret_cast<char*>(&wordCount), sizeof(wordCount)) && wordCount > 0)
-                {
-                    vOutSpirv.resize(wordCount);
-                    if (file.read(reinterpret_cast<char*>(vOutSpirv.data()),
-                                  static_cast<std::streamsize>(vOutSpirv.size() * sizeof(uint32_t))))
-                    {
-                        s_Cache.emplace(cacheKey, vOutSpirv);
-                        TraceLog(LogLevel::Trace, "SHADER", TextFormat("[Vulkan] Loaded user %s shader from cache", pStageName));
-                        return true;
-                    }
-                    vOutSpirv.clear();
-                }
+                vOutSpirv.resize(cached->size() / sizeof(uint32_t));
+                std::memcpy(vOutSpirv.data(), cached->data(), cached->size());
+                s_Cache.emplace(cacheKey, vOutSpirv);
+                TraceLog(LogLevel::Trace, "SHADER", TextFormat("[Vulkan] Loaded user %s shader from cache", pStageName));
+                return true;
             }
 
             shaderc::Compiler compiler;
@@ -125,18 +109,7 @@ namespace qci
             }
 
             vOutSpirv.assign(result.cbegin(), result.cend());
-            if (!error)
-            {
-                std::error_code directoryError;
-                std::filesystem::create_directories(cachePath.parent_path(), directoryError);
-                std::ofstream file(cachePath, std::ios::binary | std::ios::trunc);
-                const uint32_t wordCount = static_cast<uint32_t>(vOutSpirv.size());
-                if (file && file.write(reinterpret_cast<const char*>(&wordCount), sizeof(wordCount)))
-                {
-                    file.write(reinterpret_cast<const char*>(vOutSpirv.data()),
-                               static_cast<std::streamsize>(vOutSpirv.size() * sizeof(uint32_t)));
-                }
-            }
+            CShaderDiskCache::Store(diskKey, vOutSpirv.data(), vOutSpirv.size() * sizeof(uint32_t));
             s_Cache.emplace(cacheKey, vOutSpirv);
             TraceLog(LogLevel::Trace, "SHADER", TextFormat("[Vulkan] Compiled %s shader to %zu SPIR-V words (%zu bytes)", pStageName, vOutSpirv.size(), vOutSpirv.size() * sizeof(uint32_t)));
             return !vOutSpirv.empty();

@@ -703,6 +703,7 @@ add_library(QuarkCore STATIC
     src/QuarkUtils.cpp
     src/Renderer/QuarkGpuSelect.cpp
     src/Renderer/QuarkFramePacer.cpp
+    src/Renderer/QuarkShaderDiskCache.cpp
     src/Renderer/DefaultFont.h
 )
 
