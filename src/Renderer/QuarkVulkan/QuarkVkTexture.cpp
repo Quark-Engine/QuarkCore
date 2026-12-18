@@ -565,9 +565,18 @@ namespace qci
         if (!pBuf)
             return Image{};
 
-        const VkImage image = m_VkSwapChain.Images()[m_ImageIndex];
-        if (!m_VkResources.ReadImageToRGBA(image, m_SwapChainImageFormat, w, h,
-                                           VK_IMAGE_LAYOUT_PRESENT_SRC_KHR, pBuf))
+        bool read = false;
+        if (m_ScreenCopyValid && m_ScreenCopyImage != VK_NULL_HANDLE)
+        {
+            read = m_VkResources.ReadImageToRGBA(m_ScreenCopyImage, m_SwapChainImageFormat, m_ScreenCopyExtent.width,
+                                                 m_ScreenCopyExtent.height, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, pBuf);
+        }
+        else if (m_Drawing)
+        {
+            read = m_VkResources.ReadImageToRGBA(m_VkSwapChain.Images()[m_ImageIndex], m_SwapChainImageFormat, w, h,
+                                                 VK_IMAGE_LAYOUT_PRESENT_SRC_KHR, pBuf);
+        }
+        if (!read)
         {
             MemFree(pBuf);
             return Image{};

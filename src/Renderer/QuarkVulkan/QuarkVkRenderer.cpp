@@ -943,6 +943,7 @@ namespace qci
 
         m_SwapChainImageFormat = m_VkSwapChain.GetImageFormat();
         m_SwapChainExtent = m_VkSwapChain.GetExtent();
+        m_SwapChainTransferSrc = (details.m_Capabilities.supportedUsageFlags & VK_IMAGE_USAGE_TRANSFER_SRC_BIT) != 0;
         m_Width = static_cast<int>(m_SwapChainExtent.width);
         m_Height = static_cast<int>(m_SwapChainExtent.height);
 
@@ -1459,9 +1460,108 @@ namespace qci
         RecreateRenderTargetFramebuffers();
     }
 
+    bool QuarkVkRenderer::EnsureScreenCopyImage()
+    {
+        if (m_ScreenCopyImage != VK_NULL_HANDLE)
+        {
+            return m_ScreenCopyExtent.width == m_SwapChainExtent.width &&
+                   m_ScreenCopyExtent.height == m_SwapChainExtent.height;
+        }
+        if (m_SwapChainExtent.width == 0 || m_SwapChainExtent.height == 0 ||
+            m_SwapChainImageFormat == VK_FORMAT_UNDEFINED)
+        {
+            return false;
+        }
+
+        VkImageCreateInfo imageInfo{};
+        imageInfo.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
+        imageInfo.imageType = VK_IMAGE_TYPE_2D;
+        imageInfo.extent = {m_SwapChainExtent.width, m_SwapChainExtent.height, 1};
+        imageInfo.mipLevels = 1;
+        imageInfo.arrayLayers = 1;
+        imageInfo.format = m_SwapChainImageFormat;
+        imageInfo.tiling = VK_IMAGE_TILING_OPTIMAL;
+        imageInfo.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+        imageInfo.usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+        imageInfo.samples = VK_SAMPLE_COUNT_1_BIT;
+        imageInfo.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+        if (!m_GpuAllocator.CreateImage(imageInfo, VMA_MEMORY_USAGE_AUTO, m_ScreenCopyImage, m_ScreenCopyAllocation))
+        {
+            m_ScreenCopyImage = VK_NULL_HANDLE;
+            m_ScreenCopyAllocation = VK_NULL_HANDLE;
+            return false;
+        }
+        m_ScreenCopyExtent = m_SwapChainExtent;
+        m_ScreenCopyValid = false;
+        return true;
+    }
+
+    void QuarkVkRenderer::DestroyScreenCopyImage()
+    {
+        if (m_ScreenCopyImage != VK_NULL_HANDLE)
+        {
+            m_GpuAllocator.DestroyImage(m_ScreenCopyImage, m_ScreenCopyAllocation);
+        }
+        m_ScreenCopyImage = VK_NULL_HANDLE;
+        m_ScreenCopyAllocation = VK_NULL_HANDLE;
+        m_ScreenCopyExtent = {0, 0};
+        m_ScreenCopyValid = false;
+    }
+
+    void QuarkVkRenderer::RecordScreenCopy(VkCommandBuffer cmd, uint32_t imageIndex)
+    {
+        if (!m_SwapChainTransferSrc || imageIndex >= m_VkSwapChain.Images().size() || !EnsureScreenCopyImage())
+        {
+            return;
+        }
+
+        VkImageMemoryBarrier aBarriers[2]{};
+        for (VkImageMemoryBarrier& barrier : aBarriers)
+        {
+            barrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+            barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+            barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+            barrier.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+        }
+        const VkImage swapChainImage = m_VkSwapChain.Images()[imageIndex];
+        aBarriers[0].image = swapChainImage;
+        aBarriers[0].oldLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
+        aBarriers[0].newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+        aBarriers[0].srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+        aBarriers[0].dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+        aBarriers[1].image = m_ScreenCopyImage;
+        aBarriers[1].oldLayout = m_ScreenCopyValid ? VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL : VK_IMAGE_LAYOUT_UNDEFINED;
+        aBarriers[1].newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+        aBarriers[1].srcAccessMask = m_ScreenCopyValid ? VK_ACCESS_TRANSFER_READ_BIT : 0;
+        aBarriers[1].dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+        vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_TRANSFER_BIT,
+                             VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr, 2, aBarriers);
+
+        VkImageCopy region{};
+        region.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+        region.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+        region.extent = {m_ScreenCopyExtent.width, m_ScreenCopyExtent.height, 1};
+        vkCmdCopyImage(cmd, swapChainImage, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, m_ScreenCopyImage,
+                       VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
+
+        aBarriers[0].oldLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+        aBarriers[0].newLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
+        aBarriers[0].srcAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+        aBarriers[0].dstAccessMask = 0;
+        aBarriers[1].oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+        aBarriers[1].newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+        aBarriers[1].srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+        aBarriers[1].dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+        vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT,
+                             VK_PIPELINE_STAGE_TRANSFER_BIT | VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, 0, 0, nullptr, 0,
+                             nullptr, 2, aBarriers);
+        m_ScreenCopyValid = true;
+    }
+
     void QuarkVkRenderer::CleanupSwapChain()
     {
         TraceLog(LogLevel::Trace, "VULKAN", "Cleaning up swapchain resources...");
+        DestroyScreenCopyImage();
 
         m_VkRenderTarget.DestroyFramebuffers();
 
@@ -1827,7 +1927,8 @@ namespace qci
         imageInfo.format = m_SwapChainImageFormat;
         imageInfo.tiling = VK_IMAGE_TILING_OPTIMAL;
         imageInfo.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-        imageInfo.usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
+        imageInfo.usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT |
+                          VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
         imageInfo.samples = VK_SAMPLE_COUNT_1_BIT;
         imageInfo.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
 
@@ -3176,6 +3277,7 @@ namespace qci
         }
 
         vkCmdEndRenderPass(cmd);
+        RecordScreenCopy(cmd, imageIndex);
         return vkEndCommandBuffer(cmd) == VK_SUCCESS;
     }
 

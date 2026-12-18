@@ -517,6 +517,9 @@ namespace qci
 
         void RecreateSwapChain();
         void CleanupSwapChain();
+        bool EnsureScreenCopyImage();
+        void DestroyScreenCopyImage();
+        void RecordScreenCopy(VkCommandBuffer cmd, uint32_t imageIndex);
         bool RecreateRenderTargetFramebuffers();
 
         VkQueueFamilyIndices FindQueueFamilies(VkPhysicalDevice device) const;
@@ -690,6 +693,11 @@ namespace qci
 
         VkFormat m_SwapChainImageFormat = VK_FORMAT_UNDEFINED;
         VkFormat m_DepthFormat = VK_FORMAT_UNDEFINED;
+        bool m_SwapChainTransferSrc = false;
+        VkImage m_ScreenCopyImage = VK_NULL_HANDLE;
+        VmaAllocation m_ScreenCopyAllocation = VK_NULL_HANDLE;
+        VkExtent2D m_ScreenCopyExtent = {0, 0};
+        bool m_ScreenCopyValid = false;
         VkExtent2D m_SwapChainExtent = {0, 0};
 
         std::vector<VkFramebuffer> m_vSwapChainFramebuffers;
