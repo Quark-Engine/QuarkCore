@@ -552,6 +552,8 @@ typedef enum
  * @param width Window width in pixels.
  * @param height Window height in pixels.
  * @param pTitle Window title text.
+ * @param rendererType Backend to use. Auto tries GetAutoRendererType(false) first and
+ *                     GetAutoRendererType(true) if it fails.
  */
 QCAPI void InitWindow(int width, int height, const char* pTitle, RendererType rendererType = RendererType::Auto);
 
@@ -700,6 +702,17 @@ QCAPI void SetTextureFilterMode(TextureFilter mode);
  * @brief Get the currently active rendering backend.
  */
 QCAPI RendererType GetCurrentBackend();
+
+/**
+ * @brief Get the backend RendererType::Auto picks on this platform.
+ *
+ * Windows prefers Direct3D 11 and falls back to OpenGL, Linux prefers OpenGL and falls
+ * back to Vulkan, macOS prefers Vulkan and falls back to OpenGL.
+ *
+ * @param fallback False for the preferred backend, true for the one tried when it fails.
+ * @return The backend.
+ */
+QCAPI RendererType GetAutoRendererType(bool fallback);
 /**
  * @brief Check if the window should close.
  *

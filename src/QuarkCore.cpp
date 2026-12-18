@@ -816,25 +816,49 @@ void InitWindow(int width, int height, const char* pTitle, RendererType renderer
 #endif
     };
 
+    auto initBackend = [&](RendererType backend)
+    {
+        switch (backend)
+        {
+        case RendererType::OpenGL:
+            initOpenGL();
+            break;
+        case RendererType::Vulkan:
+            initVulkan();
+            break;
+        case RendererType::D3D11:
+            initD3D11();
+            break;
+        case RendererType::D3D12:
+            initD3D12();
+            break;
+        default:
+            throw std::runtime_error("No renderer backend was requested");
+        }
+    };
+
     try
     {
         if (rendererType == RendererType::Auto)
         {
+            const RendererType preferred = GetAutoRendererType(false);
+            const RendererType fallback = GetAutoRendererType(true);
+            TraceLog(LogLevel::Info, "RENDERER", TextFormat("Auto backend: trying %s, then %s", RendererTypeToString(preferred), RendererTypeToString(fallback)));
             try
             {
-                initVulkan();
+                initBackend(preferred);
             }
             catch (const std::exception& ex)
             {
-                TraceLog(LogLevel::Warn, "VULKAN", (std::string("Vulkan initialization failed: ") + ex.what() + "; trying OpenGL.").c_str());
+                TraceLog(LogLevel::Warn, "RENDERER", (std::string(RendererTypeToString(preferred)) + " initialization failed: " + ex.what() + "; trying " + RendererTypeToString(fallback) + ".").c_str());
                 CleanupBackendInitFailure();
-                initOpenGL();
+                initBackend(fallback);
             }
             catch (...)
             {
-                TraceLog(LogLevel::Warn, "VULKAN", "Vulkan initialization failed with an unknown exception; trying OpenGL.");
+                TraceLog(LogLevel::Warn, "RENDERER", (std::string(RendererTypeToString(preferred)) + " initialization failed with an unknown exception; trying " + RendererTypeToString(fallback) + ".").c_str());
                 CleanupBackendInitFailure();
-                initOpenGL();
+                initBackend(fallback);
             }
         }
         else if (rendererType == RendererType::OpenGL)
@@ -901,6 +925,17 @@ void CloseWindow()
     gCurrentBackend = RendererType::Auto;
     SDL_Quit();
     WriteLog(LogLevel::Info, "WINDOW", "Window closed");
+}
+
+RendererType GetAutoRendererType(bool fallback)
+{
+#if defined(_WIN32)
+    return fallback ? RendererType::OpenGL : RendererType::D3D11;
+#elif defined(__APPLE__)
+    return fallback ? RendererType::OpenGL : RendererType::Vulkan;
+#else
+    return fallback ? RendererType::Vulkan : RendererType::OpenGL;
+#endif
 }
 
 RendererType GetCurrentBackend()
