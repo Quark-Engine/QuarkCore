@@ -297,6 +297,10 @@ namespace qci
 
     void CD3D12Renderer::SetTextureFilterMode(TextureFilter mode)
     {
+        if (mode != m_TextureFilterMode)
+        {
+            m_Commands.FlushBatch();
+        }
         m_TextureFilterMode = mode;
         m_Pipeline.SetTextureFilterMode(mode);
     }
@@ -304,6 +308,16 @@ namespace qci
     void CD3D12Renderer::SetTextureFilter(TextureFilter filter)
     {
         SetTextureFilterMode(filter);
+    }
+
+    void CD3D12Renderer::SetTextureFilter(uint32_t textureId, TextureFilter filter)
+    {
+        SD3D12Texture* pTexture = m_Resources.ShaderResource(textureId);
+        if (pTexture)
+        {
+            m_Commands.FlushBatch();
+            pTexture->m_FilterOverride = static_cast<int>(filter);
+        }
     }
 
     void CD3D12Renderer::SetTextureWrap(int wrap)

@@ -4,6 +4,7 @@
 #if defined(_WIN32)
 #include "QuarkD3D12Common.hpp"
 #include "QuarkD3D12Device.hpp"
+#include "QuarkD3D12Resources.hpp"
 #include "QuarkD3D12ShaderCompiler.hpp"
 #include <cstdint>
 #include <memory>
@@ -100,7 +101,7 @@ namespace qci
         {
             return m_SamplerHeap.Get();
         }
-        D3D12_GPU_DESCRIPTOR_HANDLE SamplerTable() const;
+        D3D12_GPU_DESCRIPTOR_HANDLE SamplerTable(const SD3D12Texture* pTexture) const;
         const SD3D12ShaderProgram& Batch2DProgram() const
         {
             return *m_Batch2DProgram;

@@ -549,8 +549,7 @@ namespace qci
         }
 
         D3D11_SAMPLER_DESC samplerDescription{};
-        samplerDescription.Filter =
-            point ? D3D11_FILTER_MIN_MAG_MIP_POINT : D3D11_FILTER_MIN_MAG_MIP_LINEAR;
+        samplerDescription.Filter = D3D11_FILTER_MIN_MAG_MIP_POINT;
         samplerDescription.AddressU = addressU;
         samplerDescription.AddressV = addressV;
         samplerDescription.AddressW = addressW;
@@ -558,9 +557,42 @@ namespace qci
         samplerDescription.MinLOD = 0.0f;
         samplerDescription.MaxLOD = D3D11_FLOAT32_MAX;
 
-        m_TextureSampler.Reset();
-        d3d11::ThrowIfFailed(m_pDevice->CreateSamplerState(&samplerDescription, &m_TextureSampler),
-                             "ID3D11Device::CreateSamplerState");
+        m_PointSampler.Reset();
+        d3d11::ThrowIfFailed(m_pDevice->CreateSamplerState(&samplerDescription, &m_PointSampler),
+                             "ID3D11Device::CreateSamplerState point");
+
+        samplerDescription.Filter = D3D11_FILTER_MIN_MAG_MIP_LINEAR;
+        m_LinearSampler.Reset();
+        d3d11::ThrowIfFailed(m_pDevice->CreateSamplerState(&samplerDescription, &m_LinearSampler),
+                             "ID3D11Device::CreateSamplerState linear");
+
+        m_TextureSampler = point ? m_PointSampler : m_LinearSampler;
+    }
+
+    ID3D11SamplerState* D3D11Pipeline::Sampler(ID3D11ShaderResourceView* pShaderResource) const
+    {
+        const auto filter = pShaderResource ? m_TextureFilters.find(pShaderResource) : m_TextureFilters.end();
+        if (filter == m_TextureFilters.end())
+        {
+            return m_TextureSampler.Get();
+        }
+        return filter->second == TEXTURE_FILTER_POINT ? m_PointSampler.Get() : m_LinearSampler.Get();
+    }
+
+    void D3D11Pipeline::SetTextureFilter(ID3D11ShaderResourceView* pShaderResource, TextureFilter filter)
+    {
+        if (pShaderResource)
+        {
+            m_TextureFilters[pShaderResource] = filter;
+        }
+    }
+
+    void D3D11Pipeline::ForgetTexture(ID3D11ShaderResourceView* pShaderResource)
+    {
+        if (pShaderResource)
+        {
+            m_TextureFilters.erase(pShaderResource);
+        }
     }
 
     void D3D11Pipeline::SetTextureFilterMode(TextureFilter mode)
@@ -662,6 +694,9 @@ namespace qci
         m_pVertexBuffer3D = nullptr;
         m_RasterizerState.Reset();
         m_TextureSampler.Reset();
+        m_PointSampler.Reset();
+        m_LinearSampler.Reset();
+        m_TextureFilters.clear();
         m_TexturedInputLayout.Reset();
         m_TexturedPixelShader.Reset();
         m_TexturedVertexShader.Reset();

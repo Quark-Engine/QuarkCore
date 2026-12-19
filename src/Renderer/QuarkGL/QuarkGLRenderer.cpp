@@ -1982,6 +1982,20 @@ namespace qci
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, point ? GL_NEAREST : GL_LINEAR);
     }
 
+    void QuarkGLRenderer::SetTextureFilter(uint32_t textureId, TextureFilter filter)
+    {
+        if (textureId == 0 || m_Texture.IsCubemap(textureId))
+        {
+            return;
+        }
+
+        GLint previousBinding = 0;
+        glGetIntegerv(GL_TEXTURE_BINDING_2D, &previousBinding);
+        glBindTexture(GL_TEXTURE_2D, textureId);
+        SetTextureFilter(filter);
+        glBindTexture(GL_TEXTURE_2D, static_cast<GLuint>(previousBinding));
+    }
+
     void QuarkGLRenderer::SetTextureWrap(int wrap)
     {
         const GLenum glWrap = ToGLTextureWrapMode(wrap);

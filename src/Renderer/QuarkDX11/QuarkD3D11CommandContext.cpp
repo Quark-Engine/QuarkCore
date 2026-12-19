@@ -613,9 +613,9 @@ namespace qci
             }
         };
 
-        auto bindSampler0 = [&]()
+        auto bindSampler0 = [&](ID3D11ShaderResourceView* pShaderResource)
         {
-            ID3D11SamplerState* pSampler = m_pPipeline->Sampler();
+            ID3D11SamplerState* pSampler = m_pPipeline->Sampler(pShaderResource);
             if (stateCache.m_pSampler0 != pSampler)
             {
                 pCtx->PSSetSamplers(0, 1, &pSampler);
@@ -623,9 +623,9 @@ namespace qci
             }
         };
 
-        auto bindSampler6 = [&]()
+        auto bindSampler6 = [&](ID3D11ShaderResourceView* pShaderResource)
         {
-            ID3D11SamplerState* pSampler = m_pPipeline->Sampler();
+            ID3D11SamplerState* pSampler = m_pPipeline->Sampler(pShaderResource);
             if (stateCache.m_pSampler6 != pSampler)
             {
                 pCtx->PSSetSamplers(6, 1, &pSampler);
@@ -678,8 +678,8 @@ namespace qci
                 draw.m_pShaderResource, nullptr, nullptr, nullptr, nullptr, nullptr, draw.m_pNormalResource
             };
             bindSRVs(apResources, 7);
-            bindSampler0();
-            bindSampler6();
+            bindSampler0(draw.m_pShaderResource);
+            bindSampler6(draw.m_pNormalResource);
         }
         else
         {
@@ -700,7 +700,7 @@ namespace qci
             if (draw.m_pStaticVertexBuffer != nullptr)
             {
                 bindSRVs(draw.m_ShaderOverride.m_apShaderResources, 10);
-                bindSampler0();
+                bindSampler0(draw.m_ShaderOverride.m_apShaderResources[0]);
 
                 if (draw.m_Indexed && draw.m_pStaticIndexBuffer && stateCache.m_pIndexBuffer != draw.m_pStaticIndexBuffer)
                 {
@@ -886,7 +886,7 @@ namespace qci
                 }
             }
             bindSRVs(draw.m_ShaderOverride.m_apShaderResources, 10);
-            bindSampler0();
+            bindSampler0(draw.m_ShaderOverride.m_apShaderResources[0]);
         }
 
         const UINT maxChunkVertices = static_cast<UINT>(MAX_3D_BUFFER_BYTES / strideBytes);
@@ -1440,6 +1440,8 @@ namespace qci
             if (pSrv != pBoundSRV)
             {
                 m_pContext->PSSetShaderResources(0, 1, &pSrv);
+                ID3D11SamplerState* pSampler = m_pPipeline->Sampler(pSrv);
+                m_pContext->PSSetSamplers(0, 1, &pSampler);
                 pBoundSRV = pSrv;
             }
             m_pContext->DrawIndexed(item.m_IndexCount, item.m_IndexStart, 0);
@@ -1539,6 +1541,8 @@ namespace qci
             if (pSrv != pBoundSRV)
             {
                 m_pContext->PSSetShaderResources(0, 1, &pSrv);
+                ID3D11SamplerState* pSampler = m_pPipeline->Sampler(pSrv);
+                m_pContext->PSSetSamplers(0, 1, &pSampler);
                 pBoundSRV = pSrv;
             }
             m_pContext->DrawIndexed(item.m_IndexCount, item.m_IndexStart, 0);
@@ -1587,7 +1591,7 @@ namespace qci
         }
         m_pContext->PSSetShaderResources(0, 10, apResources);
 
-        ID3D11SamplerState* pSampler = m_pPipeline->Sampler();
+        ID3D11SamplerState* pSampler = m_pPipeline->Sampler(apResources[0]);
         m_pContext->PSSetSamplers(0, 1, &pSampler);
 
         const float aBlendFactor[] = {0.0f, 0.0f, 0.0f, 0.0f};

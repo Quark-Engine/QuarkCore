@@ -58,6 +58,9 @@ namespace qci
         void BindStencil(ID3D11DeviceContext* pContext);
         void SetTextureFilterMode(TextureFilter mode);
         void SetTextureWrapMode(int wrap);
+        ID3D11SamplerState* Sampler(ID3D11ShaderResourceView* pShaderResource) const;
+        void SetTextureFilter(ID3D11ShaderResourceView* pShaderResource, TextureFilter filter);
+        void ForgetTexture(ID3D11ShaderResourceView* pShaderResource);
         TextureFilter GetTextureFilterMode() const
         {
             return m_TextureFilterMode;
@@ -126,10 +129,6 @@ namespace qci
         {
             return m_BlendState.Get();
         }
-        ID3D11SamplerState* Sampler() const
-        {
-            return m_TextureSampler.Get();
-        }
         ID3D11DepthStencilState* DepthStencilDisabledState() const
         {
             return m_DepthStencilDisabledState.Get();
@@ -147,6 +146,9 @@ namespace qci
         Microsoft::WRL::ComPtr<ID3D11PixelShader> m_TexturedPixelShader3D;
         Microsoft::WRL::ComPtr<ID3D11InputLayout> m_TexturedInputLayout3D;
         Microsoft::WRL::ComPtr<ID3D11SamplerState> m_TextureSampler;
+        Microsoft::WRL::ComPtr<ID3D11SamplerState> m_PointSampler;
+        Microsoft::WRL::ComPtr<ID3D11SamplerState> m_LinearSampler;
+        std::unordered_map<ID3D11ShaderResourceView*, TextureFilter> m_TextureFilters;
         Microsoft::WRL::ComPtr<ID3D11BlendState> m_BlendState;
         Microsoft::WRL::ComPtr<ID3D11RasterizerState> m_RasterizerState;
         Microsoft::WRL::ComPtr<ID3D11VertexShader> m_VertexShader3D;

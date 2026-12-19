@@ -434,9 +434,11 @@ namespace qci
         }
     }
 
-    D3D12_GPU_DESCRIPTOR_HANDLE CD3D12Pipeline::SamplerTable() const
+    D3D12_GPU_DESCRIPTOR_HANDLE CD3D12Pipeline::SamplerTable(const SD3D12Texture* pTexture) const
     {
-        const uint32_t filter = m_TextureFilterMode == TEXTURE_FILTER_POINT ? 1u : 0u;
+        const int mode = pTexture && pTexture->m_FilterOverride >= 0 ? pTexture->m_FilterOverride
+                                                                     : static_cast<int>(m_TextureFilterMode);
+        const uint32_t filter = mode == TEXTURE_FILTER_POINT ? 1u : 0u;
         const uint32_t tableIndex =
             (filter * SAMPLER_WRAP_COUNT + WrapIndex(m_TextureWrapMode)) * D3D12_SAMPLER_TABLE_SIZE;
         return d3d12::Offset(m_SamplerHeap->GetGPUDescriptorHandleForHeapStart(), tableIndex, m_SamplerIncrement);

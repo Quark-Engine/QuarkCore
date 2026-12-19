@@ -267,7 +267,7 @@ namespace qci
         void BindIndexBuffer(const D3D12_INDEX_BUFFER_VIEW& view);
         void BindConstantBuffer(UINT slot, D3D12_GPU_VIRTUAL_ADDRESS address);
         void BindSrvTable(D3D12_GPU_DESCRIPTOR_HANDLE table);
-        void BindSamplerTable();
+        void BindSamplerTable(const SD3D12Texture* pTexture);
         void BindScissor(bool batchScissor);
         void BindStencilReference();
         bool Bind2DState(const SD3D12ShaderProgram& program, D3D12_GPU_VIRTUAL_ADDRESS constants);

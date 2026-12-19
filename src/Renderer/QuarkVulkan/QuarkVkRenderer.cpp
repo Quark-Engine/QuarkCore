@@ -552,6 +552,11 @@ namespace qci
         m_VkResources.SetTextureSamplingMode(m_TextureFilterMode, m_TextureWrapMode);
     }
 
+    void QuarkVkRenderer::SetTextureFilter(uint32_t textureId, TextureFilter filter)
+    {
+        m_VkResources.SetTextureFilter(textureId, filter, m_TextureWrapMode);
+    }
+
     void QuarkVkRenderer::SetTextureWrap(int wrap)
     {
         m_TextureWrapMode = wrap;

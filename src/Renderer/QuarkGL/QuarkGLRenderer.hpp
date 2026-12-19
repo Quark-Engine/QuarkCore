@@ -135,6 +135,7 @@ namespace qci
         void EndTextureMode() override;
         void SetTextureFilterMode(TextureFilter mode) override;
         void SetTextureFilter(TextureFilter filter) override;
+        void SetTextureFilter(uint32_t textureId, TextureFilter filter) override;
         void SetTextureWrap(int wrap) override;
         void SetTextureWrap(uint32_t textureId, int wrap) override;
         void BeginScissorMode(int x, int y, int width, int height) override;

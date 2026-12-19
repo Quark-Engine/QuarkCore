@@ -2162,14 +2162,12 @@ void EndSoftClipMode(void)
 
 void SetTextureFilter(Texture2D texture, TextureFilter filter)
 {
-    (void)texture;
-    g_Win.m_ActiveTextureFilter = filter;
-    SetTextureFilterMode(filter);
-
-    if (g_pRenderer)
+    if (texture.id == 0 || !g_pRenderer)
     {
-        gRenderer.SetTextureFilter(filter);
+        SetTextureFilterMode(filter);
+        return;
     }
+    gRenderer.SetTextureFilter(texture.id, filter);
 }
 
 void SetTextureWrap(Texture2D texture, int wrap)

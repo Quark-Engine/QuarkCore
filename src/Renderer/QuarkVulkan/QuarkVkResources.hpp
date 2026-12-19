@@ -21,6 +21,7 @@ namespace qci
 
         uint32_t m_Width = 0;
         uint32_t m_Height = 0;
+        int m_FilterOverride = -1;
         bool m_IsRenderTarget = false;
     };
 
@@ -44,6 +45,7 @@ namespace qci
                                                 uint32_t& outMipLevels);
         uint32_t CreateCubemapFromRGBA(const unsigned char* pRgbaFaces, uint32_t faceSize);
         void SetTextureSamplingMode(TextureFilter filterMode, int wrapMode);
+        void SetTextureFilter(uint32_t textureId, TextureFilter filterMode, int wrapMode);
         void DestroyTexture(uint32_t textureId);
 
         bool Contains(uint32_t textureId) const
@@ -67,6 +69,7 @@ namespace qci
     private:
         bool AllocateDescriptorSet(VkDescriptorSet& outSet);
         bool WriteTextureDescriptorSet(VkTextureData& tex);
+        bool RecreateSampler(VkTextureData& tex, TextureFilter filterMode, int wrapMode);
         VkCommandBuffer BeginSingleTimeCommands();
         void EndSingleTimeCommands(VkCommandBuffer cmd);
         uint32_t CreateTextureFromRGBAImpl(const unsigned char* pRgba, uint32_t width,

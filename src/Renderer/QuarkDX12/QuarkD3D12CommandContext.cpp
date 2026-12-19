@@ -845,9 +845,9 @@ namespace qci
         }
     }
 
-    void CD3D12CommandContext::BindSamplerTable()
+    void CD3D12CommandContext::BindSamplerTable(const SD3D12Texture* pTexture)
     {
-        const D3D12_GPU_DESCRIPTOR_HANDLE table = m_pPipeline->SamplerTable();
+        const D3D12_GPU_DESCRIPTOR_HANDLE table = m_pPipeline->SamplerTable(pTexture);
         if (m_Bindings.m_SamplerTable != table.ptr)
         {
             m_List->SetGraphicsRootDescriptorTable(4, table);
@@ -893,7 +893,6 @@ namespace qci
         BindConstantBuffer(0, constants);
         BindConstantBuffer(1, LightsAddress());
         BindConstantBuffer(2, SoftClipAddress());
-        BindSamplerTable();
         BindScissor(true);
         if (stencil)
         {
@@ -1204,7 +1203,8 @@ namespace qci
         {
             BindSrvTable(table);
         }
-        BindSamplerTable();
+        BindSamplerTable(draw.m_Mode == EQueued3DMode::TEXTURED ? draw.m_pShaderResource
+                                                                : draw.m_ShaderOverride.m_apShaderResources[0]);
         BindConstantBuffer(1, LightsAddress());
         BindConstantBuffer(2, SoftClipAddress());
         BindScissor(false);
@@ -1648,7 +1648,6 @@ namespace qci
         BindConstantBuffer(0, m_NullConstantsGpu);
         BindConstantBuffer(1, LightsAddress());
         BindConstantBuffer(2, SoftClipAddress());
-        BindSamplerTable();
         BindScissor(!overlay);
         if (stencil)
         {
@@ -1660,6 +1659,7 @@ namespace qci
             const SD3D12Texture* pTexture = item.m_pShaderResource ? item.m_pShaderResource : m_pWhiteTexture;
             const uint32_t source = SourceIndex(pTexture);
             BindSrvTable(m_pResources->SrvGpu(source));
+            BindSamplerTable(pTexture);
             m_List->DrawIndexedInstanced(item.m_IndexCount, 1, item.m_IndexStart, 0, 0);
             RecordDebugRenderDraw(item.m_IndexCount);
         }
@@ -1744,6 +1744,7 @@ namespace qci
             return;
         }
         BindSrvTable(table);
+        BindSamplerTable(pDrawnResource ? pDrawnResource : m_ShaderOverride.m_apShaderResources[0]);
 
         D3D12_VERTEX_BUFFER_VIEW view{};
         view.BufferLocation = slice.m_Gpu;

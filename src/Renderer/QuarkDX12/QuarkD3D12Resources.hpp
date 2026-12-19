@@ -23,6 +23,7 @@ namespace qci
         uint32_t m_DsvIndex = D3D12_INVALID_DESCRIPTOR;
         int m_Width = 0;
         int m_Height = 0;
+        int m_FilterOverride = -1;
 
         SD3D12Texture() = default;
         SD3D12Texture(const SD3D12Texture&) = delete;

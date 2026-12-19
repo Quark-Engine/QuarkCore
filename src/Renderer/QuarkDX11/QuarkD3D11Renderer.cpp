@@ -287,6 +287,10 @@ namespace qci
 
     void QuarkD3D11Renderer::SetTextureFilterMode(TextureFilter mode)
     {
+        if (mode != m_Pipeline.GetTextureFilterMode())
+        {
+            m_Commands.FlushBatch();
+        }
         m_TextureFilterMode = mode;
         m_Pipeline.SetTextureFilterMode(mode);
     }
@@ -294,6 +298,16 @@ namespace qci
     void QuarkD3D11Renderer::SetTextureFilter(TextureFilter filter)
     {
         SetTextureFilterMode(filter);
+    }
+
+    void QuarkD3D11Renderer::SetTextureFilter(uint32_t textureId, TextureFilter filter)
+    {
+        ID3D11ShaderResourceView* pShaderResource = m_Resources.ShaderResource(textureId);
+        if (pShaderResource)
+        {
+            m_Commands.FlushBatch();
+            m_Pipeline.SetTextureFilter(pShaderResource, filter);
+        }
     }
 
     void QuarkD3D11Renderer::SetTextureWrap(int wrap)
@@ -3347,6 +3361,7 @@ namespace qci
         const auto iterator = m_Fonts.find(font.m_Id);
         if (iterator != m_Fonts.end())
         {
+            m_Pipeline.ForgetTexture(m_Resources.ShaderResource(iterator->second.m_AtlasTexture.m_Id));
             m_Resources.DestroyTexture(iterator->second.m_AtlasTexture.m_Id);
 
             for (GlyphData& g : iterator->second.m_vGlyphs)
@@ -3615,6 +3630,7 @@ namespace qci
             TraceLog(LogLevel::Info, "TEXTURE",
                      TextFormat("[D3D11] Texture unloaded (ID: %u, %dx%d)", texture.m_Id, texture.m_Width,
                                 texture.m_Height));
+            m_Pipeline.ForgetTexture(m_Resources.ShaderResource(texture.m_Id));
             m_Resources.DestroyTexture(texture.m_Id);
         }
         texture = {};
@@ -3642,6 +3658,7 @@ namespace qci
             TraceLog(LogLevel::Info, "RENDER_TARGET",
                      TextFormat("[D3D11] Render texture unloaded (Target ID: %u, Color Tex ID: %u)", target.m_Id,
                                 target.m_Texture.m_Id));
+            m_Pipeline.ForgetTexture(m_Resources.ShaderResource(target.m_Id));
             m_Resources.DestroyRenderTexture(target.m_Id);
         }
     }

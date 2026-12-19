@@ -87,6 +87,33 @@ namespace qci
             return;
         }
 
+        for (auto& [id, tex] : m_Textures)
+        {
+            const TextureFilter textureFilter =
+                tex.m_FilterOverride >= 0 ? static_cast<TextureFilter>(tex.m_FilterOverride) : filterMode;
+            RecreateSampler(tex, textureFilter, wrapMode);
+        }
+    }
+
+    void QuarkVkResources::SetTextureFilter(uint32_t textureId, TextureFilter filterMode, int wrapMode)
+    {
+        const auto texture = m_Textures.find(textureId);
+        if (m_Device == VK_NULL_HANDLE || texture == m_Textures.end() ||
+            texture->second.m_FilterOverride == static_cast<int>(filterMode))
+        {
+            return;
+        }
+        texture->second.m_FilterOverride = static_cast<int>(filterMode);
+        RecreateSampler(texture->second, filterMode, wrapMode);
+    }
+
+    bool QuarkVkResources::RecreateSampler(VkTextureData& tex, TextureFilter filterMode, int wrapMode)
+    {
+        if (tex.m_Sampler == VK_NULL_HANDLE || tex.m_View == VK_NULL_HANDLE)
+        {
+            return false;
+        }
+
         const VkFilter filter = (filterMode == TEXTURE_FILTER_POINT)
                                     ? VK_FILTER_NEAREST
                                     : VK_FILTER_LINEAR;
@@ -107,38 +134,31 @@ namespace qci
             }
         }();
 
-        for (auto& [id, tex] : m_Textures)
+        VkSampler newSampler = VK_NULL_HANDLE;
+        VkSamplerCreateInfo samplerInfo{};
+        samplerInfo.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
+        samplerInfo.magFilter = filter;
+        samplerInfo.minFilter = filter;
+        samplerInfo.mipmapMode = (filterMode == TEXTURE_FILTER_POINT) ? VK_SAMPLER_MIPMAP_MODE_NEAREST
+                                                                      : VK_SAMPLER_MIPMAP_MODE_LINEAR;
+        samplerInfo.addressModeU = addressMode;
+        samplerInfo.addressModeV = addressMode;
+        samplerInfo.addressModeW = addressMode;
+        samplerInfo.anisotropyEnable = VK_FALSE;
+        samplerInfo.maxLod = VK_LOD_CLAMP_NONE;
+
+        if (vkCreateSampler(m_Device, &samplerInfo, nullptr, &newSampler) != VK_SUCCESS)
         {
-            if (tex.m_Sampler == VK_NULL_HANDLE || tex.m_View == VK_NULL_HANDLE)
-            {
-                continue;
-            }
-
-            VkSampler newSampler = VK_NULL_HANDLE;
-            VkSamplerCreateInfo samplerInfo{};
-            samplerInfo.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
-            samplerInfo.magFilter = filter;
-            samplerInfo.minFilter = filter;
-            samplerInfo.mipmapMode = (filterMode == TEXTURE_FILTER_POINT) ? VK_SAMPLER_MIPMAP_MODE_NEAREST
-                                                                          : VK_SAMPLER_MIPMAP_MODE_LINEAR;
-            samplerInfo.addressModeU = addressMode;
-            samplerInfo.addressModeV = addressMode;
-            samplerInfo.addressModeW = addressMode;
-            samplerInfo.anisotropyEnable = VK_FALSE;
-            samplerInfo.maxLod = VK_LOD_CLAMP_NONE;
-
-            if (vkCreateSampler(m_Device, &samplerInfo, nullptr, &newSampler) != VK_SUCCESS)
-            {
-                continue;
-            }
-
-            vkDestroySampler(m_Device, tex.m_Sampler, nullptr);
-            tex.m_Sampler = newSampler;
-            if (tex.m_DescriptorSet != VK_NULL_HANDLE)
-            {
-                WriteTextureDescriptorSet(tex);
-            }
+            return false;
         }
+
+        vkDestroySampler(m_Device, tex.m_Sampler, nullptr);
+        tex.m_Sampler = newSampler;
+        if (tex.m_DescriptorSet != VK_NULL_HANDLE)
+        {
+            WriteTextureDescriptorSet(tex);
+        }
+        return true;
     }
 
     bool QuarkVkResources::WriteTextureDescriptorSet(VkTextureData& tex)

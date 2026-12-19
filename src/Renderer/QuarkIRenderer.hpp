@@ -137,6 +137,11 @@ namespace qci
         {
             (void)filter;
         }
+        virtual void SetTextureFilter(uint32_t textureId, TextureFilter filter)
+        {
+            (void)textureId;
+            SetTextureFilter(filter);
+        }
         virtual void SetTextureWrap(int wrap)
         {
             (void)wrap;
