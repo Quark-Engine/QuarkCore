@@ -1110,10 +1110,10 @@ if(QC_BUILD_EXAMPLES)
             )
             if(TARGET CURL::libcurl)
                 add_custom_command(TARGET QuarkCore POST_BUILD
-                    COMMAND ${CMAKE_COMMAND} -E rm -f $<TARGET_FILE_DIR:QuarkCore>/libcurl.so.4
+                    COMMAND ${CMAKE_COMMAND} -E rm -f $<TARGET_FILE_DIR:QuarkCore>/$<IF:$<CONFIG:Debug>,libcurl-d.so.4,libcurl.so.4>
                     COMMAND ${CMAKE_COMMAND} -E create_symlink
                         $<TARGET_FILE_NAME:CURL::libcurl>
-                        $<TARGET_FILE_DIR:QuarkCore>/libcurl.so.4
+                        $<TARGET_FILE_DIR:QuarkCore>/$<IF:$<CONFIG:Debug>,libcurl-d.so.4,libcurl.so.4>
                     COMMENT "Creating libcurl symlink next to QuarkCore (Linux)..."
                 )
             endif()
