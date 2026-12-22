@@ -157,6 +157,14 @@ namespace qci
                 if (input.normal.w > 0.5) {
                     lit = ApplyLights(input.worldPosition.xyz, shadingNormal, baseColor);
                 }
+                if (input.normal.w < -0.5) {
+                    float amount = max(input.worldPosition.x, 0.0) * input.worldPosition.y;
+                    float mode = input.worldPosition.w;
+                    float visibility = mode < 1.5
+                        ? saturate(input.worldPosition.z - amount)
+                        : exp(mode < 2.5 ? -amount : -amount * amount);
+                    lit = lerp(input.tangent.rgb, lit, visibility);
+                }
                 return float4(lit, texel.a * input.color.a);
             }
         )";

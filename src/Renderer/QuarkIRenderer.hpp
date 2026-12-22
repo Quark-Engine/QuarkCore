@@ -66,7 +66,8 @@ namespace qci
         virtual void DrawCylinderWires(Vec3 position, float radiusTop, float radiusBottom, float height, int slices, Color color) = 0;
         virtual void DrawCylinderWiresEx(Vec3 startPos, Vec3 endPos, float startRadius, float endRadius, int slices, Color color) = 0;
         virtual void DrawGrid(int slices, float spacing, Color color) = 0;
-        virtual void DrawTexturedTriangles3D(const ITexture& texture, const ColoredVertex3D* pVertices, int vertexCount) = 0;
+        virtual void DrawTexturedTriangles3D(const ITexture& texture, const ColoredVertex3D* pVertices, int vertexCount,
+                                             const SFog3D& fog) = 0;
 
         virtual void DrawDebugText(const char* pText, int x, int y, int fontSize, Color color) = 0;
         virtual void DrawText(const char* pText, int x, int y, int fontSize, Color color) = 0;

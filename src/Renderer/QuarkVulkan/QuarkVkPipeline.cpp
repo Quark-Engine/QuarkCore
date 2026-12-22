@@ -91,10 +91,23 @@ namespace qci
             layout(set = 0, binding = 1) uniform sampler2D albedoMap;
             layout(location = 0) in vec2 vTexCoord;
             layout(location = 1) in vec4 vColor;
+            layout(location = 3) in vec3 vWorldPosition;
             layout(location = 0) out vec4 outColor;
+            layout(push_constant) uniform FogData {
+                layout(offset = 208) vec4 plane;
+                vec3 params;
+                uint color;
+            } fog;
 
             void main() {
                 outColor = texture(albedoMap, vTexCoord) * vColor;
+                if (fog.params.z > 0.5) {
+                    float amount = max(dot(fog.plane, vec4(vWorldPosition, 1.0)), 0.0) * fog.params.x;
+                    float visibility = fog.params.z < 1.5
+                        ? clamp(fog.params.y - amount, 0.0, 1.0)
+                        : exp(fog.params.z < 2.5 ? -amount : -amount * amount);
+                    outColor.rgb = mix(unpackUnorm4x8(fog.color).rgb, outColor.rgb, visibility);
+                }
             }
         )glsl";
 

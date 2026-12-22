@@ -4,6 +4,8 @@
 #include "QuarkVkCommon.hpp"
 
 #include <array>
+#include <cstddef>
+#include <cstdint>
 
 namespace qci
 {
@@ -36,6 +38,13 @@ namespace qci
     static_assert(sizeof(VkGpuMeshVertex) == sizeof(Vk3DVertex),
                   "GPU-resident and frame 3D vertices must share the same pipeline layout.");
 
+    struct SVkFogPushConstants
+    {
+        float m_aPlane[4]{};
+        float m_aParams[3]{};
+        uint32_t m_Color = 0;
+    };
+
     struct Vk3DPushConstants
     {
         float m_aLightPositions[4][4];
@@ -44,6 +53,7 @@ namespace qci
         float m_aLightEnabled[4];
         float m_aReserved[4];
         float m_aMaterialReserved[8]{};
+        SVkFogPushConstants m_Fog;
     };
 
     struct VkGpuMeshPushConstants
@@ -58,9 +68,15 @@ namespace qci
         float m_aUvParams[4]{};
         float m_aEmissionParams[4]{};
         float m_aPbrParams[4]{};
+        SVkFogPushConstants m_Fog;
     };
     static_assert(sizeof(VkGpuMeshPushConstants) == sizeof(Vk3DPushConstants),
                   "GPU mesh push constants must fit the 3D pipeline layout range.");
+
+    constexpr uint32_t VK_FOG_PUSH_OFFSET = 208;
+    static_assert(offsetof(Vk3DPushConstants, m_Fog) == VK_FOG_PUSH_OFFSET &&
+                      offsetof(VkGpuMeshPushConstants, m_Fog) == VK_FOG_PUSH_OFFSET,
+                  "Fog must be at the offset that the 3D shaders read.");
 
     struct VkPushConstants2D
     {

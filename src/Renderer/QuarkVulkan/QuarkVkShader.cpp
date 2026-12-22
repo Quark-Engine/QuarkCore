@@ -397,6 +397,17 @@ namespace qci
         return static_cast<int>(std::lround(m_aPostParams[1]));
     }
 
+    uint32_t QuarkVkRenderer::PackFogColor(const float* pRgb)
+    {
+        uint32_t color = 0;
+        for (uint32_t channel = 0; channel < 3; ++channel)
+        {
+            const float value = std::clamp(pRgb[channel], 0.0f, 1.0f);
+            color |= static_cast<uint32_t>(std::lround(value * 255.0f)) << (channel * 8);
+        }
+        return color;
+    }
+
     void QuarkVkRenderer::Update3DDescriptorSet(VkShaderProgramData& program)
     {
         if (program.m_DescriptorSet3D == VK_NULL_HANDLE)
@@ -564,6 +575,21 @@ namespace qci
         {
             const float* pF = static_cast<const float*>(pData);
             std::copy(pF, pF + 4, m_aPbrParams.begin());
+            return;
+        }
+        if (name == "fogPlane" && bytes >= sizeof(m_Fog.m_aPlane))
+        {
+            std::memcpy(m_Fog.m_aPlane, pData, sizeof(m_Fog.m_aPlane));
+            return;
+        }
+        if (name == "fogParams" && bytes >= sizeof(m_Fog.m_aParams))
+        {
+            std::memcpy(m_Fog.m_aParams, pData, sizeof(m_Fog.m_aParams));
+            return;
+        }
+        if (name == "fogColor" && bytes >= sizeof(float) * 3)
+        {
+            m_Fog.m_Color = PackFogColor(static_cast<const float*>(pData));
             return;
         }
         if (name == "viewPos" && bytes >= sizeof(float) * 3)

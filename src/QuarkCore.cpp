@@ -6693,6 +6693,33 @@ void DrawTriangle3D(Vec3 v1, Vec3 v2, Vec3 v3, Color color)
 
 void DrawTexturedTriangles3D(Texture2D texture, const ColoredVertex3D* pVertices, int vertexCount)
 {
+    DrawTexturedTriangles3D(texture, pVertices, vertexCount, SFog3D{});
+}
+
+SFogUniforms3D BuildFogUniforms3D(const SFog3D& fog, const Mat4& view)
+{
+    SFogUniforms3D uniforms;
+    if (fog.m_Mode == EFogMode3D::NONE)
+    {
+        return uniforms;
+    }
+
+    constexpr float MIN_LINEAR_RANGE = 0.0001f;
+    uniforms.m_Plane = { -view.m[2], -view.m[6], -view.m[10], -view.m[14] };
+    uniforms.m_Params = { fog.m_Density, 0.0f, static_cast<float>(fog.m_Mode), 0.0f };
+    if (fog.m_Mode == EFogMode3D::LINEAR)
+    {
+        const float range = std::max(fog.m_End - fog.m_Start, MIN_LINEAR_RANGE);
+        uniforms.m_Params.x = 1.0f / range;
+        uniforms.m_Params.y = 1.0f + fog.m_Start / range;
+    }
+    uniforms.m_Color = { static_cast<float>(fog.m_Color.r) / 255.0f, static_cast<float>(fog.m_Color.g) / 255.0f,
+                         static_cast<float>(fog.m_Color.b) / 255.0f, 1.0f };
+    return uniforms;
+}
+
+void DrawTexturedTriangles3D(Texture2D texture, const ColoredVertex3D* pVertices, int vertexCount, const SFog3D& fog)
+{
     const int wholeVertexCount = vertexCount - vertexCount % 3;
     if (!pVertices || wholeVertexCount <= 0)
     {
@@ -6700,7 +6727,7 @@ void DrawTexturedTriangles3D(Texture2D texture, const ColoredVertex3D* pVertices
     }
 
     ITexture internalTexture{texture.id, texture.width, texture.height, texture.mipmaps, texture.format, texture.valid};
-    gRenderer.DrawTexturedTriangles3D(internalTexture, pVertices, wholeVertexCount);
+    gRenderer.DrawTexturedTriangles3D(internalTexture, pVertices, wholeVertexCount, fog);
 }
 
 void DrawTriangleStrip3D(const Vec3* pPoints, int pointCount, Color color)

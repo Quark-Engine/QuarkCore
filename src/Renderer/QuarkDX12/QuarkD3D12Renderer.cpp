@@ -2858,9 +2858,10 @@ namespace qci
     }
 
     void CD3D12Renderer::DrawTexturedTriangles3D(const ITexture& texture, const ColoredVertex3D* pVertices,
-                                              int vertexCount)
+                                                 int vertexCount, const SFog3D& fog)
     {
         constexpr size_t FLOATS_PER_VERTEX = 22;
+        constexpr float FOG_VERTEX_MARK = -1.0f;
         auto* pTextureResource = texture.IsValid() ? m_Resources.ShaderResource(texture.m_Id) : nullptr;
         if (!pTextureResource && m_WhiteShaderTexture.IsValid())
         {
@@ -2872,6 +2873,8 @@ namespace qci
             m_Commands.Allocate3DVertexSlice(static_cast<UINT>(totalVertices), static_cast<UINT>(FLOATS_PER_VERTEX));
         float* pOutput = m_Commands.Get3DVertexPtr(sliceOffset);
         const Mat4 mvp = CurrentMVP();
+        const SFogUniforms3D fogUniforms = BuildFogUniforms3D(fog, m_ViewMatrix * m_CurrentMatrix);
+        const bool hasFog = fog.m_Mode != EFogMode3D::NONE;
         m_ThreadPool.ParallelFor(totalVertices, 512,
                                  [&](uint32_t, size_t begin, size_t end)
                                  {
@@ -2892,6 +2895,19 @@ namespace qci
                                          pVertex[7] = source.color.g / 255.0f;
                                          pVertex[8] = source.color.b / 255.0f;
                                          pVertex[9] = source.color.a / 255.0f;
+                                         if (hasFog)
+                                         {
+                                             const Vec4& plane = fogUniforms.m_Plane;
+                                             pVertex[10] = plane.x * source.position.x + plane.y * source.position.y +
+                                                 plane.z * source.position.z + plane.w;
+                                             pVertex[11] = fogUniforms.m_Params.x;
+                                             pVertex[12] = fogUniforms.m_Params.y;
+                                             pVertex[13] = fogUniforms.m_Params.z;
+                                             pVertex[17] = FOG_VERTEX_MARK;
+                                             pVertex[18] = fogUniforms.m_Color.x;
+                                             pVertex[19] = fogUniforms.m_Color.y;
+                                             pVertex[20] = fogUniforms.m_Color.z;
+                                         }
                                      }
                                  });
 

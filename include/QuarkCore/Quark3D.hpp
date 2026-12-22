@@ -52,6 +52,48 @@ struct ColoredVertex3D
 };
 
 /**
+ * @brief How fog gets thicker with the distance from the camera.
+ */
+enum class EFogMode3D
+{
+    NONE = 0,               ///< No fog.
+    LINEAR = 1,             ///< Grows evenly between a start and an end distance.
+    EXPONENTIAL = 2,        ///< Grows quickly near the camera and slowly far away.
+    EXPONENTIAL_SQUARED = 3 ///< Keeps near objects clear and grows quickly further away.
+};
+
+/**
+ * @brief Distance fog.
+ */
+struct SFog3D
+{
+    /** Fog curve. */
+    EFogMode3D m_Mode = EFogMode3D::NONE;
+    /** Color of the full fog. Alpha is ignored. */
+    Color m_Color = { 128, 128, 128, 255 };
+    /** Thickness in the exponential modes. */
+    float m_Density = 0.01f;
+    /** Distance where linear fog starts. */
+    float m_Start = 0.0f;
+    /** Distance where linear fog hides everything. */
+    float m_End = 300.0f;
+};
+
+/**
+ * @brief Fog values in the form used by shaders.
+ *
+ * The distance of a point is dot(m_Plane.xyz, point) + m_Plane.w. Linear fog keeps
+ * m_Params.y - distance * m_Params.x of the color, exponential fog uses distance * m_Params.x
+ * as the exponent. m_Params.z holds the EFogMode3D value.
+ */
+struct SFogUniforms3D
+{
+    Vec4 m_Plane;
+    Vec4 m_Params;
+    Vec4 m_Color;
+};
+
+/**
  * @brief Ray for raycasting operations.
  */
 struct Ray
@@ -481,6 +523,28 @@ QCAPI void DrawTriangle3D(Vec3 v1, Vec3 v2, Vec3 v3, Color color);
  * @param vertexCount Number of vertices; an incomplete last triangle is ignored.
  */
 QCAPI void DrawTexturedTriangles3D(Texture2D texture, const ColoredVertex3D* pVertices, int vertexCount);
+
+/**
+ * @brief Draw unlit, textured, transparent triangles in one batch and cover them with fog.
+ *
+ * Works like the version without fog. Additive triangles need black fog to fade out.
+ *
+ * @param texture Texture to apply; an invalid texture draws plain vertex colors.
+ * @param pVertices Triangle list, three vertices per triangle.
+ * @param vertexCount Number of vertices; an incomplete last triangle is ignored.
+ * @param fog Fog settings.
+ */
+QCAPI void DrawTexturedTriangles3D(Texture2D texture, const ColoredVertex3D* pVertices, int vertexCount,
+                                   const SFog3D& fog);
+
+/**
+ * @brief Convert fog settings to shader values.
+ *
+ * @param fog Fog settings.
+ * @param view View matrix of the camera. Multiply it by a model matrix to get the plane in model space.
+ * @return Values for a shader; all zero without fog.
+ */
+QCAPI SFogUniforms3D BuildFogUniforms3D(const SFog3D& fog, const Mat4& view);
 QCAPI void DrawTriangleStrip3D(const Vec3* pPoints, int pointCount, Color color);
 QCAPI void DrawCapsule(Vec3 startPos, Vec3 endPos, float radius, int rings, int slices, Color color);
 QCAPI void DrawCapsuleWires(Vec3 startPos, Vec3 endPos, float radius, int rings, int slices, Color color);

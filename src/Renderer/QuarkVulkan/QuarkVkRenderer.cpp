@@ -2494,6 +2494,7 @@ namespace qci
             transform.m_ObjectSpaceTransform = item.m_GpuMesh ? 1u : 0u;
             transform.m_UseInstanceBuffer = item.m_UseInstanceBuffer ? 1u : 0u;
             transform.m_ToneMapping = item.m_ToneMapping;
+            transform.m_Fog = item.m_Fog;
             vkCmdPushConstants(targetCmd, layout,
                                VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
                                0, sizeof(transform), &transform);
@@ -2928,6 +2929,13 @@ namespace qci
                             if (usesGpuMeshShader)
                             {
                                 pushGpuMeshTransformToCmd(secCmd, layout3D, item);
+                                gpuTransformPushActive = true;
+                            }
+                            else if (item.m_Fog.m_aParams[2] > 0.0f)
+                            {
+                                vkCmdPushConstants(secCmd, layout3D,
+                                                   VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
+                                                   VK_FOG_PUSH_OFFSET, sizeof(item.m_Fog), &item.m_Fog);
                                 gpuTransformPushActive = true;
                             }
                             vkCmdDraw(secCmd, item.m_VertexCount, 1, item.m_FirstVertex, 0);

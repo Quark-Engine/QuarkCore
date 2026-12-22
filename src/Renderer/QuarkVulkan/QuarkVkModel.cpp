@@ -1049,6 +1049,7 @@ namespace qci
             drawItem.m_aEmissionParams = m_aEmissionParams;
             drawItem.m_aPbrParams = m_aPbrParams;
             drawItem.m_ToneMapping = CurrentToneMapping();
+            drawItem.m_Fog = m_Fog;
             pDrawItems->push_back(drawItem);
             return;
         }
@@ -1178,10 +1179,12 @@ namespace qci
         cpuItem.m_aEmissionParams = m_aEmissionParams;
         cpuItem.m_aPbrParams = m_aPbrParams;
         cpuItem.m_ToneMapping = CurrentToneMapping();
+        cpuItem.m_Fog = m_Fog;
         pDrawItems->push_back(cpuItem);
     }
 
-    void QuarkVkRenderer::DrawTexturedTriangles3D(const ITexture& texture, const ColoredVertex3D* pVertices, int vertexCount)
+    void QuarkVkRenderer::DrawTexturedTriangles3D(const ITexture& texture, const ColoredVertex3D* pVertices,
+                                                  int vertexCount, const SFog3D& fog)
     {
         std::array<MaterialMap, MATERIAL_MAP_BRDF + 1> aMaps{};
         MaterialMap& albedoMap = aMaps[MATERIAL_MAP_ALBEDO];
@@ -1211,6 +1214,11 @@ namespace qci
         drawItem.m_DescriptorSet = CreateMaterialDescriptorSet(material);
         drawItem.m_FirstVertex = static_cast<uint32_t>(firstVertex);
         drawItem.m_VertexCount = static_cast<uint32_t>(totalVertices);
+        const SFogUniforms3D fogUniforms = BuildFogUniforms3D(fog, m_ViewMatrix);
+        drawItem.m_Fog = { { fogUniforms.m_Plane.x, fogUniforms.m_Plane.y, fogUniforms.m_Plane.z,
+                             fogUniforms.m_Plane.w },
+                           { fogUniforms.m_Params.x, fogUniforms.m_Params.y, fogUniforms.m_Params.z },
+                           PackFogColor(&fogUniforms.m_Color.x) };
         drawItem.m_Transparent = true;
         drawItem.m_BlendMode = m_VkPipeline.GetBlendMode();
 
@@ -1291,6 +1299,7 @@ namespace qci
                 baseItem.m_aEmissionParams = m_aEmissionParams;
                 baseItem.m_aPbrParams = m_aPbrParams;
                 baseItem.m_ToneMapping = CurrentToneMapping();
+                baseItem.m_Fog = m_Fog;
 
                 const size_t freeInstanceSlots = m_vFrameInstanceTransforms.size() < VK_MAX_INSTANCES_PER_FRAME
                                                      ? VK_MAX_INSTANCES_PER_FRAME - m_vFrameInstanceTransforms.size()

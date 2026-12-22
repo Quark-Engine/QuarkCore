@@ -31,6 +31,9 @@ namespace qci
         GLuint m_TriVAO = 0, triVBO = 0;
         GLuint m_ColoredShader = 0;
         GLint m_ColoredMvpLoc = -1;
+        GLint m_ColoredFogPlaneLoc = -1;
+        GLint m_ColoredFogParamsLoc = -1;
+        GLint m_ColoredFogColorLoc = -1;
         GLuint m_ColoredVAO = 0;
         GLuint m_ColoredVBO = 0;
         GLuint m_InstanceVBO = 0;
@@ -51,7 +54,7 @@ namespace qci
         static void Init3DGeometry(Model3DState& state);
         static GLuint Compile3DShader();
         static void DrawColoredTriangles(Model3DState& state, const Mat4& currentMatrix, GLuint textureId,
-                                         const ColoredVertex3D* pVertices, int vertexCount);
+                                         const ColoredVertex3D* pVertices, int vertexCount, const SFog3D& fog);
         static void ReleaseColoredTriangles(Model3DState& state);
         static void Set3DView(Model3DState& state, const Mat4& view, const Mat4& projection);
         static Vec3 TransformPoint(const Mat4& matrix, const Vec3& point);

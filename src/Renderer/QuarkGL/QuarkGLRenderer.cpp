@@ -3682,7 +3682,8 @@ namespace qci
         glBindVertexArray(0);
     }
 
-    void QuarkGLRenderer::DrawTexturedTriangles3D(const ITexture& texture, const ColoredVertex3D* pVertices, int vertexCount)
+    void QuarkGLRenderer::DrawTexturedTriangles3D(const ITexture& texture, const ColoredVertex3D* pVertices,
+                                                  int vertexCount, const SFog3D& fog)
     {
         FlushLines3D();
         FlushTriangles3D();
@@ -3691,7 +3692,8 @@ namespace qci
             Init3DState();
         }
 
-        QuarkGL3D::DrawColoredTriangles(m_3D, m_CurrentMatrix, texture.IsValid() ? texture.m_Id : 0u, pVertices, vertexCount);
+        QuarkGL3D::DrawColoredTriangles(m_3D, m_CurrentMatrix, texture.IsValid() ? texture.m_Id : 0u, pVertices,
+                                        vertexCount, fog);
     }
 
     void QuarkGLRenderer::DrawMeshInstanced(const Mesh& mesh, const Material& material, const Mat4* pTransforms, int instances)

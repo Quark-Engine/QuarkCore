@@ -153,6 +153,7 @@ namespace qci
         std::array<float, 4> m_aEmissionParams{};
         std::array<float, 4> m_aPbrParams{};
         int m_ToneMapping = 1;
+        SVkFogPushConstants m_Fog;
         bool m_Transparent = false;
         int m_BlendMode = BLEND_ALPHA;
     };
@@ -418,7 +419,8 @@ namespace qci
         void UnloadMesh(Mesh& mesh) override;
         void DrawMesh(const Mesh& mesh, const Material& material, const Mat4& transform) override;
         void DrawMeshInstanced(const Mesh& mesh, const Material& material, const Mat4* pTransforms, int instances) override;
-        void DrawTexturedTriangles3D(const ITexture& texture, const ColoredVertex3D* pVertices, int vertexCount) override;
+        void DrawTexturedTriangles3D(const ITexture& texture, const ColoredVertex3D* pVertices, int vertexCount,
+                                     const SFog3D& fog) override;
 
         void RefreshViewport() override;
 
@@ -518,6 +520,7 @@ namespace qci
         void Update3DDescriptorSet(VkShaderProgramData& program);
         VkShaderPushConstants CurrentShaderPushConstants() const;
         int CurrentToneMapping() const;
+        static uint32_t PackFogColor(const float* pRgb);
         void Write3DShaderUniform(uint32_t shaderId, int locIndex, float value);
         void Write3DShaderUniform(uint32_t shaderId, int locIndex, int value);
         void Write3DShaderUniform(uint32_t shaderId, int locIndex, const void* pData, size_t bytes);
@@ -782,6 +785,7 @@ namespace qci
         float m_ShadowBias = 0.0f;
         std::array<float, 4> m_aAmbient{0.1f, 0.1f, 0.1f, 1.0f};
         std::array<float, 4> m_aPostParams{1.05f, 1.0f, 0.25f, 1.0f};
+        SVkFogPushConstants m_Fog;
         std::array<float, 4> m_aEmissionParams{};
         std::array<float, 4> m_aPbrParams{};
 
