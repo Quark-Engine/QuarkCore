@@ -471,6 +471,8 @@ namespace qci
         m_Main3DBatch.m_vTriangleIndices.clear();
         m_Main3DBatch.m_vLineVertices.clear();
         m_Main3DBatch.m_vDrawItems.clear();
+        m_vFrameViewPositions.swap(m_vViewPositions);
+        m_vViewPositions.clear();
 
         if (!UploadFrameGeometry(m_CurrentFrame))
         {
@@ -2408,8 +2410,12 @@ namespace qci
         const VkDeviceSize offsets[] = {0};
         const uint32_t frameUniformOffset = static_cast<uint32_t>(
             static_cast<VkDeviceSize>(m_CurrentFrame) * VK_3D_UNIFORM_FRAME_STRIDE);
-        const uint32_t uniformDynamicOffsets[] = {
-            frameUniformOffset, frameUniformOffset, frameUniformOffset};
+        const auto getUniformOffsets = [frameUniformOffset](uint32_t viewIndex)
+        {
+            const uint32_t lightOffset = frameUniformOffset + viewIndex * static_cast<uint32_t>(VK_3D_LIGHT_STRIDE);
+            return std::array<uint32_t, 3>{ frameUniformOffset, frameUniformOffset, lightOffset };
+        };
+        const std::array<uint32_t, 3> aFrameUniformOffsets = getUniformOffsets(0);
         const VkDescriptorSet whiteDescriptorSet = m_White3DDescriptorSet;
         VkDescriptorSet white2DDescriptorSet = VK_NULL_HANDLE;
         const VkTextureData* pWhiteTex = m_VkResources.Get(m_WhiteTextureId);
@@ -2427,8 +2433,8 @@ namespace qci
             std::memcpy(static_cast<char*>(m_p3DDummyMapped) + 128,
                         m_ProjectionMatrix.m, sizeof(m_ProjectionMatrix.m));
 
-            float* pLightData = static_cast<float*>(static_cast<void*>(static_cast<char*>(m_p3DDummyMapped) + 1024));
-            std::fill(pLightData, pLightData + 80, 0.0f);
+            std::array<float, 80> aLightData{};
+            float* pLightData = aLightData.data();
             std::copy(m_aAmbient.begin(), m_aAmbient.end(), pLightData + 0);
             std::copy(m_aPostParams.begin(), m_aPostParams.end(), pLightData + 4);
             pLightData[8] = m_ViewPos.x;
@@ -2457,6 +2463,17 @@ namespace qci
                 const int typeValue = light.m_Type;
                 std::memcpy(pLightData + base + 14, &typeValue, sizeof(int));
                 pLightData[base + 15] = light.m_SpotAngle;
+            }
+            for (size_t viewIndex = 0; viewIndex < std::max<size_t>(m_vFrameViewPositions.size(), 1); ++viewIndex)
+            {
+                if (viewIndex < m_vFrameViewPositions.size())
+                {
+                    pLightData[8] = m_vFrameViewPositions[viewIndex].x;
+                    pLightData[9] = m_vFrameViewPositions[viewIndex].y;
+                    pLightData[10] = m_vFrameViewPositions[viewIndex].z;
+                }
+                std::memcpy(static_cast<char*>(m_p3DDummyMapped) + VK_3D_LIGHT_OFFSET + viewIndex * VK_3D_LIGHT_STRIDE,
+                            aLightData.data(), sizeof(aLightData));
             }
         }
 
@@ -2779,10 +2796,39 @@ namespace qci
 
                 vkCmdBindVertexBuffers(secCmd, 0, 1, &frame.m_VertexBuffer3D, offsets);
                 vkCmdBindIndexBuffer(secCmd, frame.m_IndexBuffer, 0, VK_INDEX_TYPE_UINT32);
-                vkCmdBindDescriptorSets(secCmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
-                                        layout3D, 0, 1, &custom3DSet,
-                                        3, uniformDynamicOffsets);
+                vkCmdBindDescriptorSets(secCmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout3D, 0, 1, &custom3DSet, 3,
+                                        aFrameUniformOffsets.data());
                 pushLightingToCmd(secCmd, layout3D);
+
+                uint32_t lineCursor = 0;
+                for (uint32_t index = task.m_ChunkBegin; index > 0; --index)
+                {
+                    const Vk3DDrawItem& previousItem = m_vFrame3DDrawItems[pass.m_First3DDrawItem + index - 1];
+                    if (previousItem.m_Transparent)
+                    {
+                        lineCursor = previousItem.m_LineVertexCount;
+                        break;
+                    }
+                }
+                const auto drawLinesUntil = [&](uint32_t lineEnd)
+                {
+                    if (lineEnd <= lineCursor || defaultLinePipeline == VK_NULL_HANDLE)
+                    {
+                        return false;
+                    }
+                    const uint32_t firstLineVertex =
+                        static_cast<uint32_t>(m_vFrameTriangleVertices3D.size()) + pass.m_LineFirstVertex + lineCursor;
+                    pushLightingToCmd(secCmd, layout3D);
+                    vkCmdBindVertexBuffers(secCmd, 0, 1, &frame.m_VertexBuffer3D, offsets);
+                    vkCmdBindIndexBuffer(secCmd, frame.m_IndexBuffer, 0, VK_INDEX_TYPE_UINT32);
+                    vkCmdBindDescriptorSets(secCmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout3D, 0, 1,
+                                            &whiteDescriptorSet, 3, aFrameUniformOffsets.data());
+                    vkCmdBindPipeline(secCmd, VK_PIPELINE_BIND_POINT_GRAPHICS, defaultLinePipeline);
+                    vkCmdDraw(secCmd, lineEnd - lineCursor, 1, firstLineVertex, 0);
+                    RecordDebugRenderDraw(lineEnd - lineCursor);
+                    lineCursor = lineEnd;
+                    return true;
+                };
 
                 if (pass.m_DrawItemCount3D > 0)
                 {
@@ -2796,6 +2842,7 @@ namespace qci
                     bool gpuTransformPushActive = false;
                     VkPipeline boundPipeline = VK_NULL_HANDLE;
                     VkDescriptorSet boundDescriptorSet = VK_NULL_HANDLE;
+                    uint32_t boundViewIndex = 0;
                     VkBuffer boundVertexBuffer = frame.m_VertexBuffer3D;
                     VkBuffer boundIndexBuffer = frame.m_IndexBuffer;
 
@@ -2830,13 +2877,23 @@ namespace qci
                             }
                             if (boundDescriptorSet != whiteDescriptorSet)
                             {
-                                vkCmdBindDescriptorSets(secCmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
-                                                        layout3D, 0, 1, &whiteDescriptorSet,
-                                                        3, uniformDynamicOffsets);
+                                vkCmdBindDescriptorSets(secCmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout3D, 0, 1,
+                                                        &whiteDescriptorSet, 3, aFrameUniformOffsets.data());
                                 boundDescriptorSet = whiteDescriptorSet;
+                                boundViewIndex = 0;
                             }
                             vkCmdDraw(secCmd, item.m_FirstVertex - cursor, 1, cursor, 0);
                             RecordDebugRenderDraw(item.m_FirstVertex - cursor);
+                        }
+
+                        if (item.m_Transparent && drawLinesUntil(item.m_LineVertexCount))
+                        {
+                            boundVertexBuffer = frame.m_VertexBuffer3D;
+                            boundIndexBuffer = frame.m_IndexBuffer;
+                            boundPipeline = defaultLinePipeline;
+                            boundDescriptorSet = whiteDescriptorSet;
+                            boundViewIndex = 0;
+                            gpuTransformPushActive = false;
                         }
 
                         VkPipeline itemPipeline = task.m_IsOffscreen
@@ -2870,12 +2927,13 @@ namespace qci
                             vkCmdBindPipeline(secCmd, VK_PIPELINE_BIND_POINT_GRAPHICS, itemPipeline);
                             boundPipeline = itemPipeline;
                         }
-                        if (boundDescriptorSet != descriptorSet)
+                        if (boundDescriptorSet != descriptorSet || boundViewIndex != item.m_ViewIndex)
                         {
-                            vkCmdBindDescriptorSets(secCmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
-                                                    layout3D, 0, 1, &descriptorSet,
-                                                    3, uniformDynamicOffsets);
+                            const std::array<uint32_t, 3> aItemUniformOffsets = getUniformOffsets(item.m_ViewIndex);
+                            vkCmdBindDescriptorSets(secCmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout3D, 0, 1,
+                                                    &descriptorSet, 3, aItemUniformOffsets.data());
                             boundDescriptorSet = descriptorSet;
+                            boundViewIndex = item.m_ViewIndex;
                         }
 
                         if (item.m_Indexed)
@@ -2957,9 +3015,8 @@ namespace qci
                             vkCmdBindVertexBuffers(secCmd, 0, 1, &frame.m_VertexBuffer3D, offsets);
                             vkCmdBindIndexBuffer(secCmd, frame.m_IndexBuffer, 0, VK_INDEX_TYPE_UINT32);
                             vkCmdBindPipeline(secCmd, VK_PIPELINE_BIND_POINT_GRAPHICS, defaultTriPipeline);
-                            vkCmdBindDescriptorSets(secCmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
-                                                    layout3D, 0, 1, &whiteDescriptorSet,
-                                                    3, uniformDynamicOffsets);
+                            vkCmdBindDescriptorSets(secCmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout3D, 0, 1,
+                                                    &whiteDescriptorSet, 3, aFrameUniformOffsets.data());
                             vkCmdDraw(secCmd, triEnd - cursor, 1, cursor, 0);
                             RecordDebugRenderDraw(triEnd - cursor);
                         }
@@ -2972,18 +3029,9 @@ namespace qci
                     RecordDebugRenderDraw(pass.m_TriVertexCount);
                 }
 
-                if (task.m_IsLast3DChunk && pass.m_LineVertexCount > 0 && defaultLinePipeline != VK_NULL_HANDLE)
+                if (task.m_IsLast3DChunk)
                 {
-                    pushLightingToCmd(secCmd, layout3D);
-                    vkCmdBindVertexBuffers(secCmd, 0, 1, &frame.m_VertexBuffer3D, offsets);
-                    vkCmdBindIndexBuffer(secCmd, frame.m_IndexBuffer, 0, VK_INDEX_TYPE_UINT32);
-                    vkCmdBindDescriptorSets(secCmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
-                                            layout3D, 0, 1, &whiteDescriptorSet,
-                                            3, uniformDynamicOffsets);
-                    vkCmdBindPipeline(secCmd, VK_PIPELINE_BIND_POINT_GRAPHICS, defaultLinePipeline);
-                    vkCmdDraw(secCmd, pass.m_LineVertexCount, 1,
-                              static_cast<uint32_t>(m_vFrameTriangleVertices3D.size()) + pass.m_LineFirstVertex, 0);
-                    RecordDebugRenderDraw(pass.m_LineVertexCount);
+                    drawLinesUntil(pass.m_LineVertexCount);
                 }
             }
             else

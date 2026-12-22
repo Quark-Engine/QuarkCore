@@ -1050,6 +1050,7 @@ namespace qci
             drawItem.m_aPbrParams = m_aPbrParams;
             drawItem.m_ToneMapping = CurrentToneMapping();
             drawItem.m_Fog = m_Fog;
+            drawItem.m_ViewIndex = GetViewIndex();
             pDrawItems->push_back(drawItem);
             return;
         }
@@ -1180,6 +1181,7 @@ namespace qci
         cpuItem.m_aPbrParams = m_aPbrParams;
         cpuItem.m_ToneMapping = CurrentToneMapping();
         cpuItem.m_Fog = m_Fog;
+        cpuItem.m_ViewIndex = GetViewIndex();
         pDrawItems->push_back(cpuItem);
     }
 
@@ -1221,6 +1223,8 @@ namespace qci
                            PackFogColor(&fogUniforms.m_Color.x) };
         drawItem.m_Transparent = true;
         drawItem.m_BlendMode = m_VkPipeline.GetBlendMode();
+        drawItem.m_LineVertexCount = static_cast<uint32_t>(GetActive3DLineVertices().size());
+        drawItem.m_ViewIndex = GetViewIndex();
 
         const auto renderTargetIt = m_RenderTargets.find(m_ActiveRenderTargetId);
         if (m_ActiveRenderTargetId != 0 && renderTargetIt != m_RenderTargets.end())
@@ -1300,6 +1304,7 @@ namespace qci
                 baseItem.m_aPbrParams = m_aPbrParams;
                 baseItem.m_ToneMapping = CurrentToneMapping();
                 baseItem.m_Fog = m_Fog;
+                baseItem.m_ViewIndex = GetViewIndex();
 
                 const size_t freeInstanceSlots = m_vFrameInstanceTransforms.size() < VK_MAX_INSTANCES_PER_FRAME
                                                      ? VK_MAX_INSTANCES_PER_FRAME - m_vFrameInstanceTransforms.size()

@@ -126,6 +126,7 @@ namespace qci
             descriptorSet = pShaderProgram->m_DescriptorSet3D;
         }
         pDrawItems->push_back({descriptorSet, drawProgramId, firstVertex, 3});
+        pDrawItems->back().m_ViewIndex = GetViewIndex();
     }
 
     void QuarkVkRenderer::AppendLine3D(std::vector<Vk3DVertex>& vVertices,
@@ -133,6 +134,23 @@ namespace qci
     {
         vVertices.push_back(Transform3DVertex(a, color));
         vVertices.push_back(Transform3DVertex(b, color));
+    }
+
+    uint32_t QuarkVkRenderer::GetViewIndex()
+    {
+        for (size_t index = m_vViewPositions.size(); index > 0; --index)
+        {
+            const Vec3& position = m_vViewPositions[index - 1];
+            if (position.x == m_ViewPos.x && position.y == m_ViewPos.y && position.z == m_ViewPos.z)
+            {
+                return static_cast<uint32_t>(index - 1);
+            }
+        }
+        if (m_vViewPositions.size() < VK_3D_VIEW_COUNT)
+        {
+            m_vViewPositions.push_back(m_ViewPos);
+        }
+        return static_cast<uint32_t>(m_vViewPositions.size() - 1);
     }
 
     void QuarkVkRenderer::BeginMode3D(const Camera3D& camera)
