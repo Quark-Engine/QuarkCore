@@ -107,7 +107,6 @@ static TraceLogCallback s_pfnTraceLogCallback = nullptr;
 WindowState g_Win;
 int g_LastKeyPressed = 0;
 KeyboardKey g_ExitKey = KEY_ESCAPE;
-Vec2 gMousePreviousPosition{};
 Vec2 gMouseOffset{};
 Vec2 gMouseScale{1.0f, 1.0f};
 bool gCursorHidden = false;
@@ -3481,10 +3480,7 @@ Vec2 GetMouseDelta()
         return Vec2{deltaX * gMouseScale.x, deltaY * gMouseScale.y};
     }
 
-    Vec2 delta{g_Win.m_MousePosition.x - gMousePreviousPosition.x,
-               g_Win.m_MousePosition.y - gMousePreviousPosition.y};
-    gMousePreviousPosition = g_Win.m_MousePosition;
-    return delta;
+    return g_Win.m_MousePosition - g_Win.m_PreviousMousePosition;
 }
 
 void SetMouseOffset(int offsetX, int offsetY)
@@ -3508,7 +3504,7 @@ void SetMousePosition(int x, int y)
         const float sdlY = (static_cast<float>(y) / inverseScaleY) - gMouseOffset.y;
         SDL_WarpMouseInWindow(g_Win.m_pWindow, sdlX, sdlY);
         g_Win.m_MousePosition = Vec2{static_cast<float>(x), static_cast<float>(y)};
-        gMousePreviousPosition = g_Win.m_MousePosition;
+        g_Win.m_PreviousMousePosition = g_Win.m_MousePosition;
     }
 }
 

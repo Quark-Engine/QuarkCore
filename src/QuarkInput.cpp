@@ -54,6 +54,7 @@ void PumpInput()
 {
     g_Win.m_aPreviousKeys = g_Win.m_aCurrentKeys;
     g_Win.m_aPreviousMouseButtons = g_Win.m_aMouseButtons;
+    g_Win.m_PreviousMousePosition = g_Win.m_MousePosition;
     g_Win.m_MouseWheel = {0.0f, 0.0f};
     g_Win.m_WindowResized = false;
     g_LastKeyPressed = 0;

@@ -44,6 +44,7 @@ struct WindowState
     std::array<std::array<bool, SDL_GAMEPAD_BUTTON_COUNT>, 16> m_aGamepadReleased{};
     int m_LastGamepadButtonPressed = -1;
     Vec2 m_MousePosition{};
+    Vec2 m_PreviousMousePosition{};
     Vec2 m_MouseWheel{};
 
     std::vector<std::string> m_vDroppedFiles;
