@@ -106,7 +106,6 @@ static TraceLogCallback s_pfnTraceLogCallback = nullptr;
 
 WindowState g_Win;
 int g_LastKeyPressed = 0;
-int g_LastCharPressed = 0;
 KeyboardKey g_ExitKey = KEY_ESCAPE;
 Vec2 gMousePreviousPosition{};
 Vec2 gMouseOffset{};
@@ -3406,9 +3405,13 @@ int GetKeyPressed()
 
 int GetCharPressed()
 {
-    int c = g_LastCharPressed;
-    g_LastCharPressed = 0;
-    return c;
+    if (g_Win.m_vPressedChars.empty())
+    {
+        return 0;
+    }
+    const int codepoint = g_Win.m_vPressedChars.front();
+    g_Win.m_vPressedChars.erase(g_Win.m_vPressedChars.begin());
+    return codepoint;
 }
 
 void SetExitKey(KeyboardKey key)

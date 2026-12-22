@@ -47,6 +47,7 @@ struct WindowState
     Vec2 m_MouseWheel{};
 
     std::vector<std::string> m_vDroppedFiles;
+    std::vector<int> m_vPressedChars;
     bool m_WindowResized = false;
     bool m_InputPolled = false;
     unsigned int m_PendingConfigFlags = 0u;

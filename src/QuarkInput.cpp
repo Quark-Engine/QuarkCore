@@ -43,7 +43,6 @@ static int ToQuarkGamepadButton(SDL_GamepadButton button)
 
 extern qci::IRenderer* g_pRenderer;
 extern int g_LastKeyPressed;
-extern int g_LastCharPressed;
 extern KeyboardKey g_ExitKey;
 
 namespace
@@ -58,7 +57,7 @@ void PumpInput()
     g_Win.m_MouseWheel = {0.0f, 0.0f};
     g_Win.m_WindowResized = false;
     g_LastKeyPressed = 0;
-    g_LastCharPressed = 0;
+    g_Win.m_vPressedChars.clear();
     for (auto& aButtons : g_Win.m_aGamepadPressed)
     {
         aButtons.fill(false);
@@ -114,9 +113,14 @@ void PumpInput()
                 g_Win.m_ShouldClose = true;
             }
         }
-        if (event.type == SDL_EVENT_TEXT_INPUT && event.text.text[0] != '\0')
+        if (event.type == SDL_EVENT_TEXT_INPUT && event.text.text != nullptr)
         {
-            g_LastCharPressed = static_cast<unsigned char>(event.text.text[0]);
+            for (const char* pText = event.text.text; *pText != '\0';)
+            {
+                int byteCount = 1;
+                g_Win.m_vPressedChars.push_back(GetCodepointNext(pText, &byteCount));
+                pText += std::max(1, byteCount);
+            }
         }
 
         if (event.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN ||

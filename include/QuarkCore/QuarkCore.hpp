@@ -3398,8 +3398,11 @@ QCAPI bool IsKeyUp(KeyboardKey key);
 QCAPI int GetKeyPressed();
 
 /**
- * @brief Get the last character pressed.
- * @return Character code of the last pressed character.
+ * @brief Get the next character typed this frame.
+ *
+ * Call it in a loop until it returns 0 to read every character of the frame.
+ *
+ * @return Unicode codepoint of the character, or 0 when there are no more characters.
  */
 QCAPI int GetCharPressed();
 
