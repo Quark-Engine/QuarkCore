@@ -827,6 +827,24 @@ namespace qci
         }
     }
 
+    void QuarkGLRenderer::DrawTextureQuadColored(ITexture texture, const Vec2* pPositions, const Vec2* pTexCoords,
+                                                 const Color* pColors)
+    {
+        if (!texture.m_Id || !pPositions || !pTexCoords || !pColors)
+        {
+            return;
+        }
+        EnsureBatchTexture(texture.m_Id);
+
+        static constexpr int A_INDICES[6] = { 0, 1, 2, 0, 2, 3 };
+        for (int index : A_INDICES)
+        {
+            const auto aColor = ToNormColor(pColors[index]);
+            PushVertex({ pPositions[index].x, pPositions[index].y, pTexCoords[index].x, pTexCoords[index].y, aColor[0],
+                         aColor[1], aColor[2], aColor[3] });
+        }
+    }
+
     void QuarkGLRenderer::DrawTextureTiled(ITexture t, float scale, Vec2 off, Color tint)
     {
         if (!t.m_Id)

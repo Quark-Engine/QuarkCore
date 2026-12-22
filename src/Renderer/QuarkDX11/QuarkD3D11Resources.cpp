@@ -83,7 +83,7 @@ namespace qci
         description.ArraySize = 1;
         description.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
         description.SampleDesc.Count = 1;
-        description.Usage = D3D11_USAGE_IMMUTABLE;
+        description.Usage = D3D11_USAGE_DEFAULT;
         description.BindFlags = D3D11_BIND_SHADER_RESOURCE;
 
         D3D11_SUBRESOURCE_DATA initialData{};
@@ -121,7 +121,7 @@ namespace qci
         description.ArraySize = 1;
         description.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
         description.SampleDesc.Count = 1;
-        description.Usage = D3D11_USAGE_IMMUTABLE;
+        description.Usage = D3D11_USAGE_DEFAULT;
         description.BindFlags = D3D11_BIND_SHADER_RESOURCE;
 
         std::vector<D3D11_SUBRESOURCE_DATA> vInitialData(mipLevels);

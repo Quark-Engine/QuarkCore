@@ -1188,14 +1188,15 @@ namespace qci
             aPositions[index] = {destination.x + aLocal[index].x * cosine - aLocal[index].y * sine,
                                  destination.y + aLocal[index].x * sine + aLocal[index].y * cosine};
         }
-        DrawTextureVertices(texture, aPositions, aUv, tint);
+        const Color aColors[] = { tint, tint, tint, tint };
+        DrawTextureVertices(texture, aPositions, aUv, aColors);
     }
 
     void D3D11CommandContext::DrawTextureVertices(const ITexture& texture, const Vec2* pPositions,
-                                                  const Vec2* pTexCoords, Color tint)
+                                                  const Vec2* pTexCoords, const Color* pColors)
     {
         if (!m_pContext || !m_pPipeline || !m_pResources || !texture.IsValid() || !pPositions || !pTexCoords ||
-            m_ActiveWidth <= 0 || m_ActiveHeight <= 0)
+            !pColors || m_ActiveWidth <= 0 || m_ActiveHeight <= 0)
         {
             return;
         }
@@ -1211,12 +1212,14 @@ namespace qci
             Flush3DBatch();
         }
 
-        const float aColor[] =
-            {
-                tint.r / 255.0f,
-                tint.g / 255.0f,
-                tint.b / 255.0f,
-                tint.a / 255.0f};
+        float aaVertexColors[4][4]{};
+        for (int index = 0; index < 4; ++index)
+        {
+            aaVertexColors[index][0] = pColors[index].r / 255.0f;
+            aaVertexColors[index][1] = pColors[index].g / 255.0f;
+            aaVertexColors[index][2] = pColors[index].b / 255.0f;
+            aaVertexColors[index][3] = pColors[index].a / 255.0f;
+        }
 
         if (m_ShaderOverride.Active())
         {
@@ -1251,8 +1254,8 @@ namespace qci
                 }
                 if (m_ShaderOverride.m_ColorOffset != 0xFFFFFFFFu)
                 {
-                    std::memcpy(pVertex + m_ShaderOverride.m_ColorOffset / sizeof(float), aColor,
-                                sizeof(aColor));
+                    std::memcpy(pVertex + m_ShaderOverride.m_ColorOffset / sizeof(float), aaVertexColors[vertexIndex],
+                                sizeof(aaVertexColors[vertexIndex]));
                 }
             }
 
@@ -1289,7 +1292,7 @@ namespace qci
             aBatch[index].m_Y = position.y;
             aBatch[index].m_U = pTexCoords[index].x;
             aBatch[index].m_V = pTexCoords[index].y;
-            std::memcpy(&aBatch[index].m_R, aColor, sizeof(aColor));
+            std::memcpy(&aBatch[index].m_R, aaVertexColors[index], sizeof(aaVertexColors[index]));
         }
         BatchQuad(aBatch, pShaderResource);
     }

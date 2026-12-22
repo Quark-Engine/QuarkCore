@@ -3805,7 +3805,17 @@ namespace qci
     {
         if (isTextureValid(texture))
         {
-            m_Commands.DrawTextureVertices(texture, pPositions, pTexCoords, tint);
+            const Color aColors[] = { tint, tint, tint, tint };
+            m_Commands.DrawTextureVertices(texture, pPositions, pTexCoords, aColors);
+        }
+    }
+
+    void QuarkD3D11Renderer::DrawTextureQuadColored(ITexture texture, const Vec2* pPositions, const Vec2* pTexCoords,
+                                                    const Color* pColors)
+    {
+        if (isTextureValid(texture))
+        {
+            m_Commands.DrawTextureVertices(texture, pPositions, pTexCoords, pColors);
         }
     }
 

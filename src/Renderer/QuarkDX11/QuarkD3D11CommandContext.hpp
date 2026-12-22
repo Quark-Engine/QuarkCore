@@ -64,7 +64,8 @@ namespace qci
                              Color tint,
                              int width,
                              int height);
-        void DrawTextureVertices(const ITexture& texture, const Vec2* pPositions, const Vec2* pTexCoords, Color tint);
+        void DrawTextureVertices(const ITexture& texture, const Vec2* pPositions, const Vec2* pTexCoords,
+                                 const Color* pColors);
         size_t Allocate3DVertexSlice(UINT vertexCount, UINT strideFloats);
         float* Get3DVertexPtr(size_t offsetFloats)
         {

@@ -3796,7 +3796,17 @@ namespace qci
     {
         if (isTextureValid(texture))
         {
-            m_Commands.DrawTextureVertices(texture, pPositions, pTexCoords, tint);
+            const Color aColors[] = { tint, tint, tint, tint };
+            m_Commands.DrawTextureVertices(texture, pPositions, pTexCoords, aColors);
+        }
+    }
+
+    void CD3D12Renderer::DrawTextureQuadColored(ITexture texture, const Vec2* pPositions, const Vec2* pTexCoords,
+                                                const Color* pColors)
+    {
+        if (isTextureValid(texture))
+        {
+            m_Commands.DrawTextureVertices(texture, pPositions, pTexCoords, pColors);
         }
     }
 

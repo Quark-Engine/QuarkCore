@@ -4938,6 +4938,28 @@ void DrawTextureQuad(Texture2D tex, const Vec2* pPositions, const Vec2* pTexCoor
     gRenderer.DrawTextureQuad(it, pPositions, pTexCoords, tint);
 }
 
+void DrawTexturedTriangles(Texture2D texture, const SColoredVertex2D* pVertices, int vertexCount)
+{
+    if (!pVertices || vertexCount < 3)
+    {
+        return;
+    }
+    EnsureInitialized();
+    const ITexture internalTexture{ texture.id,      texture.width,  texture.height,
+                                    texture.mipmaps, texture.format, texture.valid };
+    for (int first = 0; first + 2 < vertexCount; first += 3)
+    {
+        const SColoredVertex2D* pTriangle = pVertices + first;
+        const Vec2 aPositions[] = { pTriangle[0].m_Position, pTriangle[1].m_Position, pTriangle[2].m_Position,
+                                    pTriangle[2].m_Position };
+        const Vec2 aTexCoords[] = { pTriangle[0].m_TexCoord, pTriangle[1].m_TexCoord, pTriangle[2].m_TexCoord,
+                                    pTriangle[2].m_TexCoord };
+        const Color aColors[] = { pTriangle[0].m_Color, pTriangle[1].m_Color, pTriangle[2].m_Color,
+                                  pTriangle[2].m_Color };
+        gRenderer.DrawTextureQuadColored(internalTexture, aPositions, aTexCoords, aColors);
+    }
+}
+
 void DrawTextureTiled(Texture2D tex, float scale, Vec2 offset, Color tint)
 {
     ITexture it{tex.id, tex.width, tex.height, tex.mipmaps, tex.format, tex.valid};

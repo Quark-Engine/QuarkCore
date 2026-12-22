@@ -2302,23 +2302,22 @@ namespace qci
     {
         const Vec2 aPositions[4] = {{x0, y0}, {x1, y1}, {x2, y2}, {x3, y3}};
         const Vec2 aTexCoords[4] = {{u0, v0}, {u1, v0}, {u1, v1}, {u0, v1}};
-        AppendQuadToBatch(vVertices, vIndices, vDrawItems, ds, aPositions, aTexCoords, r, g, b, a);
+        const std::array<float, 4> aColor{ r, g, b, a };
+        const std::array<float, 4> aaColors[4] = { aColor, aColor, aColor, aColor };
+        AppendQuadToBatch(vVertices, vIndices, vDrawItems, ds, aPositions, aTexCoords, aaColors);
     }
 
-    void QuarkVkRenderer::AppendQuadToBatch(
-        std::vector<VkBatchVertex>& vVertices,
-        std::vector<uint32_t>& vIndices,
-        std::vector<VkDrawItem>& vDrawItems,
-        VkDescriptorSet ds,
-        const Vec2* pPositions,
-        const Vec2* pTexCoords,
-        float r, float g, float b, float a)
+    void QuarkVkRenderer::AppendQuadToBatch(std::vector<VkBatchVertex>& vVertices, std::vector<uint32_t>& vIndices,
+                                            std::vector<VkDrawItem>& vDrawItems, VkDescriptorSet ds,
+                                            const Vec2* pPositions, const Vec2* pTexCoords,
+                                            const std::array<float, 4>* paColors)
     {
         const uint32_t base = static_cast<uint32_t>(vVertices.size());
         for (int index = 0; index < 4; ++index)
         {
             const Vec2 position = ApplyCameraTransform(pPositions[index]);
-            vVertices.push_back({position.x, position.y, pTexCoords[index].x, pTexCoords[index].y, r, g, b, a});
+            vVertices.push_back({ position.x, position.y, pTexCoords[index].x, pTexCoords[index].y, paColors[index][0],
+                                  paColors[index][1], paColors[index][2], paColors[index][3] });
         }
 
         const uint32_t firstIndex = static_cast<uint32_t>(vIndices.size());
@@ -2368,24 +2367,25 @@ namespace qci
     {
         const Vec2 aPositions[4] = {{x0, y0}, {x1, y1}, {x2, y2}, {x3, y3}};
         const Vec2 aTexCoords[4] = {{u0, v0}, {u1, v0}, {u1, v1}, {u0, v1}};
-        AppendQuad(ds, aPositions, aTexCoords, r, g, b, a);
+        const std::array<float, 4> aColor{ r, g, b, a };
+        const std::array<float, 4> aaColors[4] = { aColor, aColor, aColor, aColor };
+        AppendQuad(ds, aPositions, aTexCoords, aaColors);
     }
 
     void QuarkVkRenderer::AppendQuad(VkDescriptorSet ds, const Vec2* pPositions, const Vec2* pTexCoords,
-                                     float r, float g, float b, float a)
+                                     const std::array<float, 4>* paColors)
     {
         if (m_ActiveRenderTargetId != 0)
         {
             auto itRt = m_RenderTargets.find(m_ActiveRenderTargetId);
             if (itRt != m_RenderTargets.end())
             {
-                AppendQuadToBatch(itRt->second.m_vVertices, itRt->second.m_vIndices,
-                                  itRt->second.m_vDrawItems, ds, pPositions, pTexCoords, r, g, b, a);
+                AppendQuadToBatch(itRt->second.m_vVertices, itRt->second.m_vIndices, itRt->second.m_vDrawItems, ds,
+                                  pPositions, pTexCoords, paColors);
                 return;
             }
         }
-        AppendQuadToBatch(m_vBatchVertices, m_vBatchIndices, m_vBatchDrawItems, ds, pPositions, pTexCoords,
-                          r, g, b, a);
+        AppendQuadToBatch(m_vBatchVertices, m_vBatchIndices, m_vBatchDrawItems, ds, pPositions, pTexCoords, paColors);
     }
 
     bool QuarkVkRenderer::RecordCommandBuffer(VkCommandBuffer offscreenCmd, VkCommandBuffer cmd, uint32_t imageIndex)

@@ -2584,6 +2584,24 @@ QCAPI void DrawTexturePro(Texture2D texture, Rectangle source, Rectangle dest, V
 QCAPI void DrawTextureQuad(Texture2D texture, const Vec2* pPositions, const Vec2* pTexCoords, Color tint = WHITE);
 
 /**
+ * @brief 2D vertex with its own color, used by DrawTexturedTriangles().
+ */
+struct SColoredVertex2D
+{
+    Vec2 m_Position;
+    Vec2 m_TexCoord;
+    Color m_Color;
+};
+
+/**
+ * @brief Draw a list of textured 2D triangles with per-vertex colors in the normal 2D draw order.
+ * @param texture Texture to draw.
+ * @param pVertices Vertices, three per triangle, with screen positions and normalized texture coordinates.
+ * @param vertexCount Number of vertices; an incomplete last triangle is ignored.
+ */
+QCAPI void DrawTexturedTriangles(Texture2D texture, const SColoredVertex2D* pVertices, int vertexCount);
+
+/**
  * @brief Get the default font.
  *
  * @return Default font object.
