@@ -53,7 +53,8 @@ namespace qci
         float m_aMaterialColor[4];
         uint32_t m_ObjectSpaceTransform = 1;
         uint32_t m_UseInstanceBuffer = 0;
-        uint32_t m_aPadding[2]{};
+        int32_t m_ToneMapping = 1;
+        uint32_t m_Padding = 0;
         float m_aUvParams[4]{};
         float m_aEmissionParams[4]{};
         float m_aPbrParams[4]{};
@@ -74,6 +75,15 @@ namespace qci
         float m_aRect[4] = {};
         float m_aParams[4] = {};
     };
+
+    constexpr uint32_t VK_SHADER_PARAMS_PUSH_OFFSET = VK_SOFT_CLIP_PUSH_OFFSET + sizeof(VkSoftClipPushConstants);
+
+    struct VkShaderPushConstants
+    {
+        float m_aValues[16] = {};
+    };
+    static_assert(VK_SHADER_PARAMS_PUSH_OFFSET + sizeof(VkShaderPushConstants) <= 128,
+                  "2D push constants must fit the size every Vulkan device guarantees.");
 
     class QuarkVkPipeline
     {

@@ -5,6 +5,7 @@
 
 #include <shaderc/shaderc.hpp>
 
+#include <algorithm>
 #include <cstdint>
 #include <cstring>
 #include <fstream>
@@ -174,6 +175,45 @@ namespace qci
                                     pStageName, ex.what()));
             }
         }
+
+        void ReflectPushConstantMembers(VkShaderProgramData& programData, const std::vector<uint32_t>& vSpirv)
+        {
+            if (vSpirv.empty())
+            {
+                return;
+            }
+
+            try
+            {
+                const spirv_cross::Compiler compiler(vSpirv);
+                for (const auto& resource : compiler.get_shader_resources().push_constant_buffers)
+                {
+                    const spirv_cross::SPIRType& type = compiler.get_type(resource.base_type_id);
+                    for (uint32_t i = 0; i < static_cast<uint32_t>(type.member_types.size()); ++i)
+                    {
+                        const std::string& name = compiler.get_member_name(resource.base_type_id, i);
+                        const size_t offset = compiler.type_struct_member_offset(type, i);
+                        const size_t size = compiler.get_declared_struct_member_size(type, i);
+                        if (name.empty() || offset < VK_SHADER_PARAMS_PUSH_OFFSET ||
+                            offset + size > VK_SHADER_PARAMS_PUSH_OFFSET + sizeof(VkShaderPushConstants))
+                        {
+                            continue;
+                        }
+                        const int location = static_cast<int>(programData.m_Uniforms.size());
+                        if (programData.m_Uniforms.emplace(name, location).second)
+                        {
+                            programData.m_PushConstantMembers[location] =
+                                VkPushConstantMember{ offset - VK_SHADER_PARAMS_PUSH_OFFSET, size };
+                        }
+                    }
+                }
+            }
+            catch (const std::exception& ex)
+            {
+                TraceLog(LogLevel::Warn, "SHADER",
+                         TextFormat("[Vulkan] Failed to reflect push constants: %s", ex.what()));
+            }
+        }
     } // anonymous
 
     void QuarkVkShaderCompiler::Initialize(VkDevice device)
@@ -232,6 +272,7 @@ namespace qci
         programData.m_SupportsGpuMeshTransform = pVsSource &&
                                                std::string(pVsSource).find("QUARK_VULKAN_GPU_MESH_TRANSFORM") != std::string::npos;
 
+        std::vector<uint32_t> vFragmentSpirv;
         try
         {
             if (pVsSource)
@@ -247,8 +288,7 @@ namespace qci
 
             if (pFsSource)
             {
-                std::vector<uint32_t> vSpirv;
-                if (!CompileGlslToSpirv(pFsSource, shaderc_glsl_fragment_shader, "fragment", vSpirv))
+                if (!CompileGlslToSpirv(pFsSource, shaderc_glsl_fragment_shader, "fragment", vFragmentSpirv))
                 {
                     if (programData.m_VertexModule != VK_NULL_HANDLE)
                     {
@@ -256,8 +296,8 @@ namespace qci
                     }
                     return 0;
                 }
-                ReflectShaderResources(programData, vSpirv, "fragment");
-                programData.m_FragmentModule = CreateModule(vSpirv);
+                ReflectShaderResources(programData, vFragmentSpirv, "fragment");
+                programData.m_FragmentModule = CreateModule(vFragmentSpirv);
             }
         }
         catch (const std::exception& ex)
@@ -276,6 +316,10 @@ namespace qci
 
         programData.m_Supports3D = programData.m_Attributes.find("aNormal") != programData.m_Attributes.end() ||
                                  programData.m_Uniforms.find("matrices") != programData.m_Uniforms.end();
+        if (!programData.m_Supports3D)
+        {
+            ReflectPushConstantMembers(programData, vFragmentSpirv);
+        }
 
         m_Programs[shaderId] = std::move(programData);
         return shaderId;
@@ -501,6 +545,13 @@ namespace qci
         vStorage.assign(static_cast<const uint8_t*>(pValue),
                         static_cast<const uint8_t*>(pValue) + totalBytes);
         pProgram->m_UniformTypes[locIndex] = uniformType;
+
+        const auto memberIt = pProgram->m_PushConstantMembers.find(locIndex);
+        if (memberIt != pProgram->m_PushConstantMembers.end())
+        {
+            std::memcpy(reinterpret_cast<uint8_t*>(pProgram->m_PushConstants.m_aValues) + memberIt->second.m_Offset,
+                        pValue, std::min(totalBytes, memberIt->second.m_Size));
+        }
     }
 
     VkShaderModule QuarkVkShaderCompiler::CreateModule(const std::vector<uint32_t>& vSpirv) const

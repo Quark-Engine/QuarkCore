@@ -258,10 +258,13 @@ namespace qci
         pIndices->push_back(base + 1);
         pIndices->push_back(base + 2);
 
+        const VkShaderPushConstants shaderPushConstants = CurrentShaderPushConstants();
         if (!pDrawItems->empty() &&
             pDrawItems->back().m_DescriptorSet == whiteDs &&
             pDrawItems->back().m_ShaderProgramId == m_VkShaderCompiler.CurrentProgramId() &&
             pDrawItems->back().m_BlendMode == m_VkPipeline.GetBlendMode() &&
+            std::memcmp(&pDrawItems->back().m_ShaderPushConstants, &shaderPushConstants, sizeof(shaderPushConstants)) ==
+                0 &&
             pDrawItems->back().m_FirstIndex + pDrawItems->back().m_IndexCount == firstIndex)
         {
             pDrawItems->back().m_IndexCount += 3;
@@ -270,6 +273,7 @@ namespace qci
         {
             pDrawItems->push_back({0, m_VkShaderCompiler.CurrentProgramId(), whiteDs, firstIndex, 3,
                                    false, m_VkPipeline.GetBlendMode()});
+            pDrawItems->back().m_ShaderPushConstants = shaderPushConstants;
         }
     }
 

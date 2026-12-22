@@ -201,7 +201,7 @@ namespace qci
             aPushConstantRanges[0].size = sizeof(VkPushConstants2D);
             aPushConstantRanges[1].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
             aPushConstantRanges[1].offset = VK_SOFT_CLIP_PUSH_OFFSET;
-            aPushConstantRanges[1].size = sizeof(VkSoftClipPushConstants);
+            aPushConstantRanges[1].size = sizeof(VkSoftClipPushConstants) + sizeof(VkShaderPushConstants);
 
             VkPipelineLayoutCreateInfo layoutInfo{};
             layoutInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;

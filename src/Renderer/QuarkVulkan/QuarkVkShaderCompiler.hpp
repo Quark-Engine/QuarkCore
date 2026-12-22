@@ -2,6 +2,7 @@
 #define __QUARK_VK_SHADER_COMPILER__
 
 #include "QuarkVkCommon.hpp"
+#include "QuarkVkPipeline.hpp"
 
 #include <cstdint>
 #include <string>
@@ -10,6 +11,12 @@
 
 namespace qci
 {
+    struct VkPushConstantMember
+    {
+        size_t m_Offset = 0;
+        size_t m_Size = 0;
+    };
+
     struct VkShaderProgramData
     {
         VkShaderModule m_VertexModule = VK_NULL_HANDLE;
@@ -28,6 +35,8 @@ namespace qci
         std::unordered_map<int, std::vector<uint8_t>> m_vUniformValues;
         std::unordered_map<int, int> m_UniformTypes;
         std::unordered_map<int, std::string> m_UniformNames;
+        std::unordered_map<int, VkPushConstantMember> m_PushConstantMembers;
+        VkShaderPushConstants m_PushConstants{};
     };
 
     class QuarkVkShaderCompiler

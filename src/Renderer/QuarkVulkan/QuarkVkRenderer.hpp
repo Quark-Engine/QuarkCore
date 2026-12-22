@@ -127,6 +127,7 @@ namespace qci
         int m_StencilWriteMask = 0;
         bool m_StencilColorWrite = true;
         VkSoftClipPushConstants m_SoftClip{};
+        VkShaderPushConstants m_ShaderPushConstants{};
     };
 
     struct Vk3DDrawItem
@@ -151,6 +152,7 @@ namespace qci
         std::array<float, 4> m_aUvParams{};
         std::array<float, 4> m_aEmissionParams{};
         std::array<float, 4> m_aPbrParams{};
+        int m_ToneMapping = 1;
         bool m_Transparent = false;
         int m_BlendMode = BLEND_ALPHA;
     };
@@ -514,6 +516,8 @@ namespace qci
         void ClearMaterialDescriptorCache();
         void ReplaceMaterialTextureReferences(uint32_t textureId);
         void Update3DDescriptorSet(VkShaderProgramData& program);
+        VkShaderPushConstants CurrentShaderPushConstants() const;
+        int CurrentToneMapping() const;
         void Write3DShaderUniform(uint32_t shaderId, int locIndex, float value);
         void Write3DShaderUniform(uint32_t shaderId, int locIndex, int value);
         void Write3DShaderUniform(uint32_t shaderId, int locIndex, const void* pData, size_t bytes);

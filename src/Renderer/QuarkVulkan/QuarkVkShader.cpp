@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdlib>
 #include <cstring>
 #include <string>
@@ -383,6 +384,17 @@ namespace qci
         {
             Update3DDescriptorSet(*pProgram);
         }
+    }
+
+    VkShaderPushConstants QuarkVkRenderer::CurrentShaderPushConstants() const
+    {
+        const VkShaderProgramData* pProgram = m_VkShaderCompiler.GetProgram(m_VkShaderCompiler.CurrentProgramId());
+        return pProgram != nullptr ? pProgram->m_PushConstants : VkShaderPushConstants{};
+    }
+
+    int QuarkVkRenderer::CurrentToneMapping() const
+    {
+        return static_cast<int>(std::lround(m_aPostParams[1]));
     }
 
     void QuarkVkRenderer::Update3DDescriptorSet(VkShaderProgramData& program)

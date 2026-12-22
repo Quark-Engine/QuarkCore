@@ -2328,6 +2328,7 @@ namespace qci
         vIndices.push_back(base + 3);
         vIndices.push_back(base + 0);
 
+        const VkShaderPushConstants shaderPushConstants = CurrentShaderPushConstants();
         if (!vDrawItems.empty() &&
             vDrawItems.back().m_DescriptorSet == ds &&
             vDrawItems.back().m_ShaderProgramId == m_VkShaderCompiler.CurrentProgramId() &&
@@ -2343,6 +2344,8 @@ namespace qci
             vDrawItems.back().m_StencilWriteMask == m_StencilWriteMask &&
             vDrawItems.back().m_StencilColorWrite == m_StencilColorWrite &&
             std::memcmp(&vDrawItems.back().m_SoftClip, &m_SoftClip, sizeof(m_SoftClip)) == 0 &&
+            std::memcmp(&vDrawItems.back().m_ShaderPushConstants, &shaderPushConstants, sizeof(shaderPushConstants)) ==
+                0 &&
             vDrawItems.back().m_FirstIndex + vDrawItems.back().m_IndexCount == firstIndex)
         {
             vDrawItems.back().m_IndexCount += 6;
@@ -2352,7 +2355,7 @@ namespace qci
             vDrawItems.push_back({0, m_VkShaderCompiler.CurrentProgramId(), ds, firstIndex, 6,
                                  m_DrawingDebugOverlay, m_VkPipeline.GetBlendMode(), m_ScissorEnabled,
                                  m_ScissorRect, m_StencilReference, m_StencilCompareMask, m_StencilWriteMask,
-                                 m_StencilColorWrite, m_SoftClip});
+                                 m_StencilColorWrite, m_SoftClip, shaderPushConstants});
         }
     }
 
@@ -2490,6 +2493,7 @@ namespace qci
             std::copy(item.m_aPbrParams.begin(), item.m_aPbrParams.end(), transform.m_aPbrParams);
             transform.m_ObjectSpaceTransform = item.m_GpuMesh ? 1u : 0u;
             transform.m_UseInstanceBuffer = item.m_UseInstanceBuffer ? 1u : 0u;
+            transform.m_ToneMapping = item.m_ToneMapping;
             vkCmdPushConstants(targetCmd, layout,
                                VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
                                0, sizeof(transform), &transform);
@@ -2710,6 +2714,17 @@ namespace qci
                                VK_SOFT_CLIP_PUSH_OFFSET, sizeof(item.m_SoftClip), &item.m_SoftClip);
             boundSoftClip = item.m_SoftClip;
             softClipPushed = true;
+        };
+
+        auto applyItemShaderParams =
+            [this](VkCommandBuffer targetCmd, const VkDrawItem& item, const VkShaderProgramData& program)
+        {
+            if (!program.m_PushConstantMembers.empty())
+            {
+                vkCmdPushConstants(targetCmd, m_VkPipeline.GetLayout2D(), VK_SHADER_STAGE_FRAGMENT_BIT,
+                                   VK_SHADER_PARAMS_PUSH_OFFSET, sizeof(item.m_ShaderPushConstants),
+                                   &item.m_ShaderPushConstants);
+            }
         };
 
         auto recordSecondaryTask = [&](uint32_t workerIndex, SecondaryPassTask& task)
@@ -2993,6 +3008,7 @@ namespace qci
                             if (pShaderProgram != nullptr && pShaderProgram->m_PipelineOffscreen != VK_NULL_HANDLE)
                             {
                                 itemPipeline = pShaderProgram->m_PipelineOffscreen;
+                                applyItemShaderParams(secCmd, item, *pShaderProgram);
                             }
                         }
                         if (!item.m_StencilColorWrite)
@@ -3038,6 +3054,7 @@ namespace qci
                             if (pShaderProgram != nullptr && pShaderProgram->m_Pipeline != VK_NULL_HANDLE)
                             {
                                 itemPipeline = pShaderProgram->m_Pipeline;
+                                applyItemShaderParams(secCmd, item, *pShaderProgram);
                             }
                         }
                         if (!item.m_StencilColorWrite)

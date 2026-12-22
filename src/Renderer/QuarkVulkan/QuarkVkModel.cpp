@@ -1048,6 +1048,7 @@ namespace qci
             drawItem.m_aUvParams = {material.params[0], material.params[1], material.params[2], material.params[3]};
             drawItem.m_aEmissionParams = m_aEmissionParams;
             drawItem.m_aPbrParams = m_aPbrParams;
+            drawItem.m_ToneMapping = CurrentToneMapping();
             pDrawItems->push_back(drawItem);
             return;
         }
@@ -1176,6 +1177,7 @@ namespace qci
             NormalizeColorComponent(baseColor.a)};
         cpuItem.m_aEmissionParams = m_aEmissionParams;
         cpuItem.m_aPbrParams = m_aPbrParams;
+        cpuItem.m_ToneMapping = CurrentToneMapping();
         pDrawItems->push_back(cpuItem);
     }
 
@@ -1288,6 +1290,7 @@ namespace qci
                 baseItem.m_aUvParams = {material.params[0], material.params[1], material.params[2], material.params[3]};
                 baseItem.m_aEmissionParams = m_aEmissionParams;
                 baseItem.m_aPbrParams = m_aPbrParams;
+                baseItem.m_ToneMapping = CurrentToneMapping();
 
                 const size_t freeInstanceSlots = m_vFrameInstanceTransforms.size() < VK_MAX_INSTANCES_PER_FRAME
                                                      ? VK_MAX_INSTANCES_PER_FRAME - m_vFrameInstanceTransforms.size()
