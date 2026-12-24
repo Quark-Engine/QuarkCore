@@ -397,9 +397,14 @@ namespace qci
             UINT m_IndexCount = 0;
             UINT m_StrideBytes = 0;
             bool m_Indexed = false;
+            bool m_VerticesDirty = false;
+            bool m_VerticesDynamic = false;
         };
 
         StaticGpuMesh* GetOrCreateStaticGpuMesh(const Mesh& mesh, const ShaderProgramData& program);
+        void BuildStaticMeshVertices(const Mesh& mesh, const ShaderProgramData& program);
+        bool RefreshStaticGpuMesh(const Mesh& mesh, const ShaderProgramData& program, StaticGpuMesh& gpuMesh);
+        void MarkStaticGpuMeshDirty(const float* pVertices);
         void InvalidateStaticGpuMesh(const float* pVertices);
         void DrawMeshInstancedWithShader(const Mesh& mesh, const Material& material,
                                          const Mat4* pTransforms, int instances,
@@ -457,6 +462,7 @@ namespace qci
         std::unordered_map<uint32_t, std::string> m_TextureCacheKeys;
         std::unordered_map<uint64_t, StaticGpuMesh> m_StaticGpuMeshes;
         std::unordered_map<const float*, std::vector<uint64_t>> m_vStaticMeshKeysByVertices;
+        std::vector<float> m_vStaticVertexScratch;
         std::unordered_map<int, Microsoft::WRL::ComPtr<ID3D11BlendState>> m_BlendStateCache;
         std::vector<uint8_t> m_vInstancedConstantsScratch;
         std::vector<D3D11CommandContext::InstanceTransform> m_vGpuInstancesScratch;

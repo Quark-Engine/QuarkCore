@@ -1777,7 +1777,14 @@ namespace qci
         default:
             break;
         }
-        InvalidateStaticGpuMesh(mesh.vertices);
+        if (index == 6)
+        {
+            InvalidateStaticGpuMesh(mesh.vertices);
+        }
+        else
+        {
+            MarkStaticGpuMeshDirty(mesh.vertices);
+        }
     }
 
     void QuarkD3D11Renderer::UnloadMesh(Mesh& mesh)
@@ -2542,44 +2549,36 @@ namespace qci
         }
         for (uint64_t key : it->second)
         {
-            m_StaticGpuMeshes.erase(key);
+            const auto found = m_StaticGpuMeshes.find(key);
+            if (found == m_StaticGpuMeshes.end())
+            {
+                continue;
+            }
+            m_Commands.Flush3DBatchUsing(found->second.m_VertexBuffer.Get());
+            m_StaticGpuMeshes.erase(found);
         }
         m_vStaticMeshKeysByVertices.erase(it);
     }
 
-    QuarkD3D11Renderer::StaticGpuMesh* QuarkD3D11Renderer::GetOrCreateStaticGpuMesh(const Mesh& mesh,
-                                                                                    const ShaderProgramData& program)
+    void QuarkD3D11Renderer::MarkStaticGpuMeshDirty(const float* pVertices)
     {
-        if (!m_Device.Get() || !mesh.vertices || mesh.vertexCount <= 0 || program.m_StrideBytes == 0)
+        const auto it = m_vStaticMeshKeysByVertices.find(pVertices);
+        if (it == m_vStaticMeshKeysByVertices.end())
         {
-            return nullptr;
+            return;
         }
-
-        uint64_t key = 1469598103934665603ull;
-        const uintptr_t ptrVal = reinterpret_cast<uintptr_t>(mesh.vertices);
-        const auto hashBytes = [&](const void* data, size_t len)
+        for (uint64_t key : it->second)
         {
-            const auto* bytes = static_cast<const unsigned char*>(data);
-            for (size_t i = 0; i < len; ++i)
+            const auto found = m_StaticGpuMeshes.find(key);
+            if (found != m_StaticGpuMeshes.end())
             {
-                key ^= bytes[i];
-                key *= 1099511628211ull;
+                found->second.m_VerticesDirty = true;
             }
-        };
-        hashBytes(&ptrVal, sizeof(ptrVal));
-        hashBytes(&program.m_StrideBytes, sizeof(program.m_StrideBytes));
-        hashBytes(&program.m_PositionOffset, sizeof(program.m_PositionOffset));
-        hashBytes(&program.m_TexCoordOffset, sizeof(program.m_TexCoordOffset));
-        hashBytes(&program.m_ColorOffset, sizeof(program.m_ColorOffset));
-        hashBytes(&program.m_NormalOffset, sizeof(program.m_NormalOffset));
-        hashBytes(&program.m_TangentOffset, sizeof(program.m_TangentOffset));
-
-        const auto existing = m_StaticGpuMeshes.find(key);
-        if (existing != m_StaticGpuMeshes.end())
-        {
-            return &existing->second;
         }
+    }
 
+    void QuarkD3D11Renderer::BuildStaticMeshVertices(const Mesh& mesh, const ShaderProgramData& program)
+    {
         const UINT floatsPerVertex = program.m_StrideBytes / sizeof(float);
         const auto offsetInFloats = [](UINT byteOffset) -> UINT
         {
@@ -2599,11 +2598,10 @@ namespace qci
             }
         };
 
-        const bool hasIndices = (mesh.indices != nullptr && mesh.triangleCount > 0);
-        std::vector<float> vVertexData(static_cast<size_t>(mesh.vertexCount) * floatsPerVertex, 0.0f);
+        m_vStaticVertexScratch.assign(static_cast<size_t>(mesh.vertexCount) * floatsPerVertex, 0.0f);
         for (int vi = 0; vi < mesh.vertexCount; ++vi)
         {
-            float* pDst = vVertexData.data() + static_cast<size_t>(vi) * floatsPerVertex;
+            float* pDst = m_vStaticVertexScratch.data() + static_cast<size_t>(vi) * floatsPerVertex;
             if (positionOffset != 0xFFFFFFFFu)
             {
                 const float pos[4] = {mesh.vertices[vi * 3 + 0], mesh.vertices[vi * 3 + 1], mesh.vertices[vi * 3 + 2],
@@ -2638,17 +2636,98 @@ namespace qci
                 writeVec(pDst, tangentOffset, tanData, std::min<int>(program.m_TangentComponents, 4));
             }
         }
+    }
 
+    bool QuarkD3D11Renderer::RefreshStaticGpuMesh(const Mesh& mesh, const ShaderProgramData& program,
+                                                  StaticGpuMesh& gpuMesh)
+    {
+        m_Commands.Flush3DBatchUsing(gpuMesh.m_VertexBuffer.Get());
+        BuildStaticMeshVertices(mesh, program);
+        const size_t vertexBytes = m_vStaticVertexScratch.size() * sizeof(float);
+
+        if (!gpuMesh.m_VerticesDynamic)
+        {
+            D3D11_BUFFER_DESC description{};
+            description.ByteWidth = static_cast<UINT>(vertexBytes);
+            description.Usage = D3D11_USAGE_DYNAMIC;
+            description.BindFlags = D3D11_BIND_VERTEX_BUFFER;
+            description.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
+            D3D11_SUBRESOURCE_DATA initialData{};
+            initialData.pSysMem = m_vStaticVertexScratch.data();
+            Microsoft::WRL::ComPtr<ID3D11Buffer> buffer;
+            if (FAILED(m_Device.Get()->CreateBuffer(&description, &initialData, &buffer)))
+            {
+                return false;
+            }
+            gpuMesh.m_VertexBuffer = std::move(buffer);
+            gpuMesh.m_VerticesDynamic = true;
+            gpuMesh.m_VerticesDirty = false;
+            return true;
+        }
+
+        ID3D11DeviceContext* pContext = m_Device.Context();
+        D3D11_MAPPED_SUBRESOURCE mapped{};
+        if (FAILED(pContext->Map(gpuMesh.m_VertexBuffer.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped)))
+        {
+            return false;
+        }
+        std::memcpy(mapped.pData, m_vStaticVertexScratch.data(), vertexBytes);
+        pContext->Unmap(gpuMesh.m_VertexBuffer.Get(), 0);
+        gpuMesh.m_VerticesDirty = false;
+        return true;
+    }
+
+    QuarkD3D11Renderer::StaticGpuMesh* QuarkD3D11Renderer::GetOrCreateStaticGpuMesh(const Mesh& mesh,
+                                                                                    const ShaderProgramData& program)
+    {
+        if (!m_Device.Get() || !mesh.vertices || mesh.vertexCount <= 0 || program.m_StrideBytes == 0)
+        {
+            return nullptr;
+        }
+
+        uint64_t key = 1469598103934665603ull;
+        const uintptr_t ptrVal = reinterpret_cast<uintptr_t>(mesh.vertices);
+        const auto hashBytes = [&](const void* data, size_t len)
+        {
+            const auto* bytes = static_cast<const unsigned char*>(data);
+            for (size_t i = 0; i < len; ++i)
+            {
+                key ^= bytes[i];
+                key *= 1099511628211ull;
+            }
+        };
+        hashBytes(&ptrVal, sizeof(ptrVal));
+        hashBytes(&program.m_StrideBytes, sizeof(program.m_StrideBytes));
+        hashBytes(&program.m_PositionOffset, sizeof(program.m_PositionOffset));
+        hashBytes(&program.m_TexCoordOffset, sizeof(program.m_TexCoordOffset));
+        hashBytes(&program.m_ColorOffset, sizeof(program.m_ColorOffset));
+        hashBytes(&program.m_NormalOffset, sizeof(program.m_NormalOffset));
+        hashBytes(&program.m_TangentOffset, sizeof(program.m_TangentOffset));
+
+        const auto existing = m_StaticGpuMeshes.find(key);
+        if (existing != m_StaticGpuMeshes.end())
+        {
+            StaticGpuMesh& gpuMesh = existing->second;
+            const bool sameSize = gpuMesh.m_VertexCount == static_cast<UINT>(mesh.vertexCount);
+            if (!gpuMesh.m_VerticesDirty || (sameSize && RefreshStaticGpuMesh(mesh, program, gpuMesh)))
+            {
+                return &gpuMesh;
+            }
+            InvalidateStaticGpuMesh(mesh.vertices);
+        }
+
+        BuildStaticMeshVertices(mesh, program);
+        const bool hasIndices = (mesh.indices != nullptr && mesh.triangleCount > 0);
         StaticGpuMesh gpuMesh{};
         gpuMesh.m_VertexCount = static_cast<UINT>(mesh.vertexCount);
         gpuMesh.m_StrideBytes = program.m_StrideBytes;
 
         D3D11_BUFFER_DESC vbDesc{};
-        vbDesc.ByteWidth = static_cast<UINT>(vVertexData.size() * sizeof(float));
+        vbDesc.ByteWidth = static_cast<UINT>(m_vStaticVertexScratch.size() * sizeof(float));
         vbDesc.Usage = D3D11_USAGE_IMMUTABLE;
         vbDesc.BindFlags = D3D11_BIND_VERTEX_BUFFER;
         D3D11_SUBRESOURCE_DATA vbInit{};
-        vbInit.pSysMem = vVertexData.data();
+        vbInit.pSysMem = m_vStaticVertexScratch.data();
         if (FAILED(m_Device.Get()->CreateBuffer(&vbDesc, &vbInit, &gpuMesh.m_VertexBuffer)))
         {
             return nullptr;

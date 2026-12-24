@@ -43,6 +43,7 @@ namespace qci
         void SetDefaultViewportSize(int width, int height);
         void BeginDrawing();
         void Flush3DBatch();
+        void Flush3DBatchUsing(const ID3D11Buffer* pStaticVertexBuffer);
         void FlushBatch();
         void FlushDebugOverlay();
         void SetDrawingDebugOverlay(bool enabled)

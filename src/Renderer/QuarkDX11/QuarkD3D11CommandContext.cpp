@@ -927,6 +927,19 @@ namespace qci
         }
     }
 
+    void D3D11CommandContext::Flush3DBatchUsing(const ID3D11Buffer* pStaticVertexBuffer)
+    {
+        const bool queued = std::any_of(m_vQueued3DDraws.begin(), m_vQueued3DDraws.end(),
+                                        [pStaticVertexBuffer](const Queued3DDraw& draw)
+                                        {
+                                            return draw.m_pStaticVertexBuffer == pStaticVertexBuffer;
+                                        });
+        if (queued)
+        {
+            Flush3DBatch();
+        }
+    }
+
     void D3D11CommandContext::Flush3DBatch()
     {
         if (m_vQueued3DDraws.empty())
