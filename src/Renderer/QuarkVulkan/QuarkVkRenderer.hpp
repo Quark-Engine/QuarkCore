@@ -169,6 +169,8 @@ namespace qci
         VmaAllocation m_VertexAllocation = VK_NULL_HANDLE;
         VkBuffer m_IndexBuffer = VK_NULL_HANDLE;
         VmaAllocation m_IndexAllocation = VK_NULL_HANDLE;
+        VkDeviceSize m_VertexBytes = 0;
+        VkDeviceSize m_IndexBytes = 0;
         uint32_t m_IndexCount = 0;
         uint64_t m_ShareKey = 0;
     };
@@ -185,16 +187,18 @@ namespace qci
         uint64_t m_FrameNumber = 0;
     };
 
-    struct SStagingBuffer
+    struct SMeshBuffer
     {
         VkBuffer m_Buffer = VK_NULL_HANDLE;
         VmaAllocation m_Allocation = VK_NULL_HANDLE;
+        VkDeviceSize m_Bytes = 0;
+        VkBufferUsageFlags m_Usage = 0;
     };
 
     struct SMeshUploadBatch
     {
         VkCommandBuffer m_CommandBuffer = VK_NULL_HANDLE;
-        std::vector<SStagingBuffer> m_vStagingBuffers;
+        std::vector<SMeshBuffer> m_vStagingBuffers;
         uint64_t m_FrameNumber = 0;
     };
 
@@ -508,8 +512,11 @@ namespace qci
         void CreateFramebuffers();
         void CreateFrameVertexIndexBuffers();
         void CreateWhiteTexture();
-        bool UploadStaticGpuMesh(const Mesh& mesh);
+        bool UploadStaticGpuMesh(const Mesh& mesh, bool isShared = true);
         void DestroyStaticGpuMesh(const Mesh& mesh);
+        bool AcquireMeshBuffer(VkDeviceSize bytes, VkBufferUsageFlags usage, SMeshBuffer& outBuffer);
+        void RecycleMeshBuffer(const SMeshBuffer& buffer);
+        void DestroyRecycledMeshBuffers();
         void ReleaseGpuMeshBuffers(VkGpuMeshData& gpuMesh);
         void ReleaseRetiredGpuMeshes(bool releaseAll);
         bool BeginMeshUploadBatch();
@@ -728,6 +735,8 @@ namespace qci
         std::unordered_map<const float*, VkGpuMeshData> m_GpuMeshes;
         std::unordered_map<uint64_t, SSharedGpuMesh> m_SharedGpuMeshes;
         std::vector<SRetiredGpuMesh> m_vRetiredGpuMeshes;
+        std::vector<SMeshBuffer> m_vRecycledMeshBuffers;
+        VkDeviceSize m_RecycledMeshBytes = 0;
         SMeshUploadBatch m_PendingMeshUpload;
         std::vector<SMeshUploadBatch> m_vSubmittedMeshUploads;
         uint64_t m_BegunFrameCount = 0;

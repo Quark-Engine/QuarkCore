@@ -95,6 +95,8 @@ namespace qci
         TraceLog(LogLevel::Trace, "D3D12", "Releasing D3D12 resources...");
         m_Textures.clear();
         m_RenderTextures.clear();
+        m_vRecycledBuffers.clear();
+        m_RecycledBufferBytes = 0;
         m_vFreeSrv.clear();
         m_vFreeRtv.clear();
         m_vFreeDsv.clear();
@@ -411,6 +413,43 @@ namespace qci
         return result;
     }
 
+    void CD3D12Resources::RecycleBuffer(std::shared_ptr<SD3D12Buffer> buffer)
+    {
+        if (!buffer || !m_pContext)
+        {
+            return;
+        }
+        m_pContext->Retire(buffer);
+        m_RecycledBufferBytes += buffer->m_Bytes;
+        m_vRecycledBuffers.push_back(std::move(buffer));
+
+        size_t evictedCount = 0;
+        while (m_RecycledBufferBytes > MAX_RECYCLED_BUFFER_BYTES)
+        {
+            m_RecycledBufferBytes -= m_vRecycledBuffers[evictedCount]->m_Bytes;
+            ++evictedCount;
+        }
+        m_vRecycledBuffers.erase(m_vRecycledBuffers.begin(),
+                                 m_vRecycledBuffers.begin() + static_cast<std::ptrdiff_t>(evictedCount));
+    }
+
+    std::shared_ptr<SD3D12Buffer> CD3D12Resources::TakeRecycledBuffer(uint32_t bytes)
+    {
+        const auto found = std::find_if(m_vRecycledBuffers.begin(), m_vRecycledBuffers.end(),
+                                        [bytes](const std::shared_ptr<SD3D12Buffer>& candidate)
+                                        {
+                                            return candidate->m_Bytes == bytes && candidate.use_count() == 1;
+                                        });
+        if (found == m_vRecycledBuffers.end())
+        {
+            return nullptr;
+        }
+        std::shared_ptr<SD3D12Buffer> buffer = std::move(*found);
+        m_vRecycledBuffers.erase(found);
+        m_RecycledBufferBytes -= bytes;
+        return buffer;
+    }
+
     std::shared_ptr<SD3D12Buffer> CD3D12Resources::CreateBuffer(const void* pData, uint32_t bytes)
     {
         if (!m_pDevice || !pData || bytes == 0)
@@ -418,14 +457,18 @@ namespace qci
             return nullptr;
         }
 
-        auto buffer = std::make_shared<SD3D12Buffer>();
-        const D3D12_HEAP_PROPERTIES heap = d3d12::HeapProperties(D3D12_HEAP_TYPE_DEFAULT);
-        const D3D12_RESOURCE_DESC desc = d3d12::BufferDesc(bytes);
-        if (FAILED(m_pDevice->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &desc,
-                                                      D3D12_RESOURCE_STATE_COPY_DEST, nullptr,
-                                                      IID_PPV_ARGS(&buffer->m_Resource))))
+        std::shared_ptr<SD3D12Buffer> buffer = TakeRecycledBuffer(bytes);
+        if (!buffer)
         {
-            return nullptr;
+            buffer = std::make_shared<SD3D12Buffer>();
+            const D3D12_HEAP_PROPERTIES heap = d3d12::HeapProperties(D3D12_HEAP_TYPE_DEFAULT);
+            const D3D12_RESOURCE_DESC desc = d3d12::BufferDesc(bytes);
+            if (FAILED(m_pDevice->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &desc,
+                                                          D3D12_RESOURCE_STATE_COPY_DEST, nullptr,
+                                                          IID_PPV_ARGS(&buffer->m_Resource))))
+            {
+                return nullptr;
+            }
         }
 
         ID3D12GraphicsCommandList* pList = m_pContext->BeginUpload();

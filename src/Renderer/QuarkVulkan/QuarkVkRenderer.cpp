@@ -232,9 +232,18 @@ namespace qci
             (void)shareKey;
             ReleaseGpuMeshBuffers(sharedMesh.m_Mesh);
         }
+        for (auto& [pVertices, gpuMesh] : m_GpuMeshes)
+        {
+            (void)pVertices;
+            if (gpuMesh.m_ShareKey == 0)
+            {
+                ReleaseGpuMeshBuffers(gpuMesh);
+            }
+        }
         m_SharedGpuMeshes.clear();
         m_GpuMeshes.clear();
         ReleaseRetiredGpuMeshes(true);
+        DestroyRecycledMeshBuffers();
         m_DynamicMeshes.clear();
 
         {

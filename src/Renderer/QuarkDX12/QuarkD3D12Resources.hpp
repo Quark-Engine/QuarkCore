@@ -49,6 +49,7 @@ namespace qci
         static constexpr uint32_t NULL_BUFFER_SRV = 1;
         static constexpr uint32_t FIRST_INSTANCE_SRV = 2;
         static constexpr uint32_t FIRST_FREE_SRV = FIRST_INSTANCE_SRV + D3D12_FRAMES_IN_FLIGHT;
+        static constexpr uint64_t MAX_RECYCLED_BUFFER_BYTES = 64ull * 1024ull * 1024ull;
 
         void Initialize(ID3D12Device* pDevice, CD3D12CommandContext* pContext);
         void Shutdown();
@@ -58,6 +59,7 @@ namespace qci
         ITexture CreateCubemap(const uint8_t* pRgbaFaces, int faceSize);
         IRenderTexture CreateRenderTexture(int width, int height);
         std::shared_ptr<SD3D12Buffer> CreateBuffer(const void* pData, uint32_t bytes);
+        void RecycleBuffer(std::shared_ptr<SD3D12Buffer> buffer);
         bool UpdateTexture(uint32_t id, const uint8_t* pPixels, int width, int height);
         bool UpdateTextureRegion(uint32_t id, const uint8_t* pPixels, int offsetX, int offsetY, int width, int height);
         SD3D12Texture* ShaderResource(uint32_t id) const;
@@ -107,6 +109,7 @@ namespace qci
                                      const D3D12_SHADER_RESOURCE_VIEW_DESC& viewDesc, int width, int height);
         bool UploadSubresources(SD3D12Texture& texture, const D3D12_RESOURCE_DESC& desc,
                                 const std::vector<const uint8_t*>& vSubresources);
+        std::shared_ptr<SD3D12Buffer> TakeRecycledBuffer(uint32_t bytes);
         uint32_t AllocateFromList(std::vector<uint32_t>& vFree, uint32_t& next, uint32_t capacity);
 
         ID3D12Device* m_pDevice = nullptr;
@@ -131,6 +134,8 @@ namespace qci
         uint32_t m_NextDsv = 0;
         std::unordered_map<uint32_t, std::shared_ptr<SD3D12Texture>> m_Textures;
         std::unordered_map<uint32_t, std::shared_ptr<SD3D12Texture>> m_RenderTextures;
+        std::vector<std::shared_ptr<SD3D12Buffer>> m_vRecycledBuffers;
+        uint64_t m_RecycledBufferBytes = 0;
         uint32_t m_NextTextureId = 1;
     };
 } // qci

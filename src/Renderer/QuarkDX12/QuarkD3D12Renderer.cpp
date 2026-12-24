@@ -2523,8 +2523,8 @@ namespace qci
             {
                 continue;
             }
-            m_Commands.Retire(found->second.m_VertexBuffer);
-            m_Commands.Retire(found->second.m_IndexBuffer);
+            m_Resources.RecycleBuffer(std::move(found->second.m_VertexBuffer));
+            m_Resources.RecycleBuffer(std::move(found->second.m_IndexBuffer));
             m_StaticGpuMeshes.erase(found);
         }
         m_vStaticMeshKeysByVertices.erase(it);

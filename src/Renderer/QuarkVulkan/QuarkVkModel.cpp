@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cstddef>
 #include <cstring>
 #include <exception>
 #include <set>
@@ -21,6 +22,13 @@ namespace qci
 {
     namespace
     {
+        constexpr VkDeviceSize MAX_RECYCLED_MESH_BYTES = 64ull * 1024ull * 1024ull;
+        constexpr VkBufferUsageFlags MESH_STAGING_USAGE = VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
+        constexpr VkBufferUsageFlags MESH_VERTEX_USAGE =
+            VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_VERTEX_BUFFER_BIT;
+        constexpr VkBufferUsageFlags MESH_INDEX_USAGE =
+            VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT;
+
         static float NormalizeColorComponent(std::uint8_t value)
         {
             return static_cast<float>(value) / 255.0f;
@@ -640,7 +648,7 @@ namespace qci
         {
             ensure_mesh_tangents(mesh, index != MESH_BUFFER_TANGENTS);
             if (hadStaticGpuMesh && m_DynamicMeshes.find(mesh.vertices) == m_DynamicMeshes.end() &&
-                !UploadStaticGpuMesh(mesh))
+                !UploadStaticGpuMesh(mesh, false))
             {
                 TraceLog(LogLevel::Warn, "MESH", "[Vulkan] Updated static mesh GPU upload failed; CPU transform path will be used.");
             }
@@ -657,7 +665,7 @@ namespace qci
         mesh.eboId = 0;
     }
 
-    bool QuarkVkRenderer::UploadStaticGpuMesh(const Mesh& mesh)
+    bool QuarkVkRenderer::UploadStaticGpuMesh(const Mesh& mesh, bool isShared)
     {
         if (!mesh.vertices || mesh.vertexCount <= 0 || m_Device == VK_NULL_HANDLE ||
             !m_VkCommandContext.IsInitialized() || m_GraphicsQueue == VK_NULL_HANDLE)
@@ -730,81 +738,59 @@ namespace qci
             return false;
 
         DestroyStaticGpuMesh(mesh);
-        uint64_t shareKey = HashMeshBytes(MESH_HASH_SEED, vVertices.data(), vVertices.size() * sizeof(VkGpuMeshVertex));
-        shareKey = HashMeshBytes(shareKey, vIndices.data(), vIndices.size() * sizeof(uint32_t));
-        const auto sharedIt = m_SharedGpuMeshes.find(shareKey);
-        if (sharedIt != m_SharedGpuMeshes.end())
+        uint64_t shareKey = 0;
+        if (isShared)
         {
-            ++sharedIt->second.m_RefCount;
-            m_GpuMeshes[mesh.vertices] = sharedIt->second.m_Mesh;
-            return true;
+            shareKey = HashMeshBytes(MESH_HASH_SEED, vVertices.data(), vVertices.size() * sizeof(VkGpuMeshVertex));
+            shareKey = HashMeshBytes(shareKey, vIndices.data(), vIndices.size() * sizeof(uint32_t));
+            const auto sharedIt = m_SharedGpuMeshes.find(shareKey);
+            if (sharedIt != m_SharedGpuMeshes.end())
+            {
+                ++sharedIt->second.m_RefCount;
+                m_GpuMeshes[mesh.vertices] = sharedIt->second.m_Mesh;
+                return true;
+            }
         }
-
-        VkGpuMeshData gpuMesh{};
-        VkBuffer vertexStaging = VK_NULL_HANDLE;
-        VmaAllocation vertexStagingAllocation = VK_NULL_HANDLE;
-        VkBuffer indexStaging = VK_NULL_HANDLE;
-        VmaAllocation indexStagingAllocation = VK_NULL_HANDLE;
-        auto cleanupStaging = [&]()
-        {
-            if (vertexStaging != VK_NULL_HANDLE)
-            {
-                m_GpuAllocator.DestroyBuffer(vertexStaging, vertexStagingAllocation);
-                vertexStaging = VK_NULL_HANDLE;
-            }
-            if (indexStaging != VK_NULL_HANDLE)
-            {
-                m_GpuAllocator.DestroyBuffer(indexStaging, indexStagingAllocation);
-                indexStaging = VK_NULL_HANDLE;
-            }
-        };
-        auto cleanupGpuMesh = [&]()
-        {
-            if (gpuMesh.m_VertexBuffer != VK_NULL_HANDLE)
-                m_GpuAllocator.DestroyBuffer(gpuMesh.m_VertexBuffer, gpuMesh.m_VertexAllocation);
-            if (gpuMesh.m_IndexBuffer != VK_NULL_HANDLE)
-                m_GpuAllocator.DestroyBuffer(gpuMesh.m_IndexBuffer, gpuMesh.m_IndexAllocation);
-        };
 
         const VkDeviceSize vertexBytes = vVertices.size() * sizeof(VkGpuMeshVertex);
         const VkDeviceSize indexBytes = vIndices.size() * sizeof(uint32_t);
-        const VmaAllocationCreateFlags stagingFlags = VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT |
-                                                      VMA_ALLOCATION_CREATE_MAPPED_BIT;
-        if (!m_GpuAllocator.CreateBuffer(vertexBytes, VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
-                                         VMA_MEMORY_USAGE_AUTO, vertexStaging, vertexStagingAllocation, stagingFlags) ||
-            !m_GpuAllocator.CreateBuffer(indexBytes, VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
-                                         VMA_MEMORY_USAGE_AUTO, indexStaging, indexStagingAllocation, stagingFlags) ||
-            !m_GpuAllocator.CreateBuffer(vertexBytes,
-                                         VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_VERTEX_BUFFER_BIT,
-                                         VMA_MEMORY_USAGE_GPU_ONLY, gpuMesh.m_VertexBuffer, gpuMesh.m_VertexAllocation) ||
-            !m_GpuAllocator.CreateBuffer(indexBytes,
-                                         VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT,
-                                         VMA_MEMORY_USAGE_GPU_ONLY, gpuMesh.m_IndexBuffer, gpuMesh.m_IndexAllocation))
+        SMeshBuffer vertexStaging{};
+        SMeshBuffer indexStaging{};
+        SMeshBuffer vertexBuffer{};
+        SMeshBuffer indexBuffer{};
+        const auto cleanup = [&]()
         {
-            cleanupStaging();
-            cleanupGpuMesh();
+            RecycleMeshBuffer(vertexStaging);
+            RecycleMeshBuffer(indexStaging);
+            RecycleMeshBuffer(vertexBuffer);
+            RecycleMeshBuffer(indexBuffer);
+        };
+        if (!AcquireMeshBuffer(vertexBytes, MESH_STAGING_USAGE, vertexStaging) ||
+            !AcquireMeshBuffer(indexBytes, MESH_STAGING_USAGE, indexStaging) ||
+            !AcquireMeshBuffer(vertexBytes, MESH_VERTEX_USAGE, vertexBuffer) ||
+            !AcquireMeshBuffer(indexBytes, MESH_INDEX_USAGE, indexBuffer))
+        {
+            cleanup();
             return false;
         }
 
         VmaAllocationInfo vertexStagingInfo{};
         VmaAllocationInfo indexStagingInfo{};
-        vmaGetAllocationInfo(m_GpuAllocator.GetAllocator(), vertexStagingAllocation, &vertexStagingInfo);
-        vmaGetAllocationInfo(m_GpuAllocator.GetAllocator(), indexStagingAllocation, &indexStagingInfo);
+        vmaGetAllocationInfo(m_GpuAllocator.GetAllocator(), vertexStaging.m_Allocation, &vertexStagingInfo);
+        vmaGetAllocationInfo(m_GpuAllocator.GetAllocator(), indexStaging.m_Allocation, &indexStagingInfo);
         if (!vertexStagingInfo.pMappedData || !indexStagingInfo.pMappedData)
         {
-            cleanupStaging();
-            cleanupGpuMesh();
+            cleanup();
             return false;
         }
         std::memcpy(vertexStagingInfo.pMappedData, vVertices.data(), static_cast<size_t>(vertexBytes));
         std::memcpy(indexStagingInfo.pMappedData, vIndices.data(), static_cast<size_t>(indexBytes));
-        vmaFlushAllocation(m_GpuAllocator.GetAllocator(), vertexStagingAllocation, 0, vertexBytes);
-        vmaFlushAllocation(m_GpuAllocator.GetAllocator(), indexStagingAllocation, 0, indexBytes);
+        vmaFlushAllocation(m_GpuAllocator.GetAllocator(), vertexStaging.m_Allocation, 0, vertexBytes);
+        vmaFlushAllocation(m_GpuAllocator.GetAllocator(), indexStaging.m_Allocation, 0, indexBytes);
 
         if (!BeginMeshUploadBatch())
         {
-            cleanupStaging();
-            cleanupGpuMesh();
+            cleanup();
             return false;
         }
 
@@ -812,10 +798,10 @@ namespace qci
         {
             VkBufferCopy vertexCopy{};
             vertexCopy.size = vertexBytes;
-            vkCmdCopyBuffer(uploadCommandBuffer, vertexStaging, gpuMesh.m_VertexBuffer, 1, &vertexCopy);
+            vkCmdCopyBuffer(uploadCommandBuffer, vertexStaging.m_Buffer, vertexBuffer.m_Buffer, 1, &vertexCopy);
             VkBufferCopy indexCopy{};
             indexCopy.size = indexBytes;
-            vkCmdCopyBuffer(uploadCommandBuffer, indexStaging, gpuMesh.m_IndexBuffer, 1, &indexCopy);
+            vkCmdCopyBuffer(uploadCommandBuffer, indexStaging.m_Buffer, indexBuffer.m_Buffer, 1, &indexCopy);
 
             std::array<VkBufferMemoryBarrier, 2> barriers{};
             barriers[0].sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER;
@@ -823,25 +809,35 @@ namespace qci
             barriers[0].dstAccessMask = VK_ACCESS_VERTEX_ATTRIBUTE_READ_BIT;
             barriers[0].srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
             barriers[0].dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-            barriers[0].buffer = gpuMesh.m_VertexBuffer;
+            barriers[0].buffer = vertexBuffer.m_Buffer;
             barriers[0].size = VK_WHOLE_SIZE;
             barriers[1].sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER;
             barriers[1].srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
             barriers[1].dstAccessMask = VK_ACCESS_INDEX_READ_BIT;
             barriers[1].srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
             barriers[1].dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-            barriers[1].buffer = gpuMesh.m_IndexBuffer;
+            barriers[1].buffer = indexBuffer.m_Buffer;
             barriers[1].size = VK_WHOLE_SIZE;
             vkCmdPipelineBarrier(uploadCommandBuffer, VK_PIPELINE_STAGE_TRANSFER_BIT,
                                  VK_PIPELINE_STAGE_VERTEX_INPUT_BIT, 0, 0, nullptr,
                                  static_cast<uint32_t>(barriers.size()), barriers.data(), 0, nullptr);
         }
-        m_PendingMeshUpload.m_vStagingBuffers.push_back(SStagingBuffer{vertexStaging, vertexStagingAllocation});
-        m_PendingMeshUpload.m_vStagingBuffers.push_back(SStagingBuffer{indexStaging, indexStagingAllocation});
+        m_PendingMeshUpload.m_vStagingBuffers.push_back(vertexStaging);
+        m_PendingMeshUpload.m_vStagingBuffers.push_back(indexStaging);
 
+        VkGpuMeshData gpuMesh{};
+        gpuMesh.m_VertexBuffer = vertexBuffer.m_Buffer;
+        gpuMesh.m_VertexAllocation = vertexBuffer.m_Allocation;
+        gpuMesh.m_IndexBuffer = indexBuffer.m_Buffer;
+        gpuMesh.m_IndexAllocation = indexBuffer.m_Allocation;
+        gpuMesh.m_VertexBytes = vertexBytes;
+        gpuMesh.m_IndexBytes = indexBytes;
         gpuMesh.m_IndexCount = static_cast<uint32_t>(vIndices.size());
         gpuMesh.m_ShareKey = shareKey;
-        m_SharedGpuMeshes[shareKey] = SSharedGpuMesh{gpuMesh, 1};
+        if (isShared)
+        {
+            m_SharedGpuMeshes[shareKey] = SSharedGpuMesh{ gpuMesh, 1 };
+        }
         m_GpuMeshes[mesh.vertices] = gpuMesh;
         return true;
     }
@@ -851,8 +847,14 @@ namespace qci
         const auto it = m_GpuMeshes.find(mesh.vertices);
         if (it == m_GpuMeshes.end())
             return;
-        const uint64_t shareKey = it->second.m_ShareKey;
+        const VkGpuMeshData gpuMesh = it->second;
+        const uint64_t shareKey = gpuMesh.m_ShareKey;
         m_GpuMeshes.erase(it);
+        if (shareKey == 0)
+        {
+            m_vRetiredGpuMeshes.push_back(SRetiredGpuMesh{ gpuMesh, m_BegunFrameCount + 1 });
+            return;
+        }
 
         const auto sharedIt = m_SharedGpuMeshes.find(shareKey);
         if (sharedIt == m_SharedGpuMeshes.end() || --sharedIt->second.m_RefCount > 0)
@@ -861,18 +863,74 @@ namespace qci
         m_SharedGpuMeshes.erase(sharedIt);
     }
 
+    bool QuarkVkRenderer::AcquireMeshBuffer(VkDeviceSize bytes, VkBufferUsageFlags usage, SMeshBuffer& outBuffer)
+    {
+        const auto found = std::find_if(m_vRecycledMeshBuffers.begin(), m_vRecycledMeshBuffers.end(),
+                                        [bytes, usage](const SMeshBuffer& candidate)
+                                        {
+                                            return candidate.m_Bytes == bytes && candidate.m_Usage == usage;
+                                        });
+        if (found != m_vRecycledMeshBuffers.end())
+        {
+            outBuffer = *found;
+            m_vRecycledMeshBuffers.erase(found);
+            m_RecycledMeshBytes -= bytes;
+            return true;
+        }
+
+        const bool isStaging = usage == MESH_STAGING_USAGE;
+        const VmaAllocationCreateFlags flags =
+            isStaging ? VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT | VMA_ALLOCATION_CREATE_MAPPED_BIT : 0;
+        SMeshBuffer buffer{};
+        buffer.m_Bytes = bytes;
+        buffer.m_Usage = usage;
+        if (!m_GpuAllocator.CreateBuffer(bytes, usage, isStaging ? VMA_MEMORY_USAGE_AUTO : VMA_MEMORY_USAGE_GPU_ONLY,
+                                         buffer.m_Buffer, buffer.m_Allocation, flags))
+        {
+            return false;
+        }
+        outBuffer = buffer;
+        return true;
+    }
+
+    void QuarkVkRenderer::RecycleMeshBuffer(const SMeshBuffer& buffer)
+    {
+        if (buffer.m_Buffer == VK_NULL_HANDLE)
+        {
+            return;
+        }
+        m_vRecycledMeshBuffers.push_back(buffer);
+        m_RecycledMeshBytes += buffer.m_Bytes;
+
+        size_t evictedCount = 0;
+        while (m_RecycledMeshBytes > MAX_RECYCLED_MESH_BYTES)
+        {
+            const SMeshBuffer& evicted = m_vRecycledMeshBuffers[evictedCount];
+            m_RecycledMeshBytes -= evicted.m_Bytes;
+            m_GpuAllocator.DestroyBuffer(evicted.m_Buffer, evicted.m_Allocation);
+            ++evictedCount;
+        }
+        m_vRecycledMeshBuffers.erase(m_vRecycledMeshBuffers.begin(),
+                                     m_vRecycledMeshBuffers.begin() + static_cast<std::ptrdiff_t>(evictedCount));
+    }
+
+    void QuarkVkRenderer::DestroyRecycledMeshBuffers()
+    {
+        for (const SMeshBuffer& buffer : m_vRecycledMeshBuffers)
+        {
+            m_GpuAllocator.DestroyBuffer(buffer.m_Buffer, buffer.m_Allocation);
+        }
+        m_vRecycledMeshBuffers.clear();
+        m_RecycledMeshBytes = 0;
+    }
+
     void QuarkVkRenderer::ReleaseGpuMeshBuffers(VkGpuMeshData& gpuMesh)
     {
-        if (gpuMesh.m_VertexBuffer != VK_NULL_HANDLE)
-        {
-            m_GpuAllocator.DestroyBuffer(gpuMesh.m_VertexBuffer, gpuMesh.m_VertexAllocation);
-            gpuMesh.m_VertexBuffer = VK_NULL_HANDLE;
-        }
-        if (gpuMesh.m_IndexBuffer != VK_NULL_HANDLE)
-        {
-            m_GpuAllocator.DestroyBuffer(gpuMesh.m_IndexBuffer, gpuMesh.m_IndexAllocation);
-            gpuMesh.m_IndexBuffer = VK_NULL_HANDLE;
-        }
+        RecycleMeshBuffer(SMeshBuffer{ gpuMesh.m_VertexBuffer, gpuMesh.m_VertexAllocation, gpuMesh.m_VertexBytes,
+                                       MESH_VERTEX_USAGE });
+        RecycleMeshBuffer(
+            SMeshBuffer{ gpuMesh.m_IndexBuffer, gpuMesh.m_IndexAllocation, gpuMesh.m_IndexBytes, MESH_INDEX_USAGE });
+        gpuMesh = VkGpuMeshData{};
     }
 
     void QuarkVkRenderer::ReleaseRetiredGpuMeshes(bool releaseAll)
@@ -974,9 +1032,9 @@ namespace qci
 
     void QuarkVkRenderer::ReleaseMeshUploadBatch(SMeshUploadBatch& batch)
     {
-        for (SStagingBuffer& staging : batch.m_vStagingBuffers)
+        for (const SMeshBuffer& staging : batch.m_vStagingBuffers)
         {
-            m_GpuAllocator.DestroyBuffer(staging.m_Buffer, staging.m_Allocation);
+            RecycleMeshBuffer(staging);
         }
         batch.m_vStagingBuffers.clear();
         if (batch.m_CommandBuffer != VK_NULL_HANDLE)
