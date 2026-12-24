@@ -1249,7 +1249,7 @@ namespace qci
     }
 
     void QuarkVkRenderer::DrawTexturedTriangles3D(const ITexture& texture, const ColoredVertex3D* pVertices,
-                                                  int vertexCount, const SFog3D& fog)
+                                                  int vertexCount, const SFog3D& fog, const SLightMap3D& lightMap)
     {
         std::array<MaterialMap, MATERIAL_MAP_BRDF + 1> aMaps{};
         MaterialMap& albedoMap = aMaps[MATERIAL_MAP_ALBEDO];
@@ -1257,6 +1257,11 @@ namespace qci
         albedoMap.texture.width = texture.m_Width;
         albedoMap.texture.height = texture.m_Height;
         albedoMap.texture.valid = texture.IsValid();
+        const bool hasLight = lightMap.m_Texture.valid && lightMap.m_Texture.id != 0;
+        if (hasLight)
+        {
+            aMaps[MATERIAL_MAP_EMISSION].texture = lightMap.m_Texture;
+        }
         Material material{};
         material.maps = aMaps.data();
 
@@ -1272,6 +1277,7 @@ namespace qci
                                          pOutput[index] = Transform3DVertex(pVertices[index].position, pVertices[index].color);
                                          pOutput[index].m_U = pVertices[index].texCoord.x;
                                          pOutput[index].m_V = pVertices[index].texCoord.y;
+                                         pOutput[index].m_Tw = hasLight ? -lightMap.m_Scale : 0.0f;
                                      }
                                  });
 

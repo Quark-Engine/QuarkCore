@@ -1409,6 +1409,23 @@ namespace qci
         TraceLog(LogLevel::Trace, "VULKAN", "White fallback texture created.");
     }
 
+    void QuarkVkRenderer::CreateShader2DPipelines(VkShaderProgramData& program)
+    {
+        const VkRenderPass mainPass = m_VkRenderPass.Get();
+        const VkRenderPass offscreenPass = m_VkRenderTarget.RenderPass();
+        program.m_Pipeline =
+            m_VkPipeline.Create2DPipeline(mainPass, program.m_VertexModule, program.m_FragmentModule, BLEND_ALPHA);
+        program.m_PipelineAdditive =
+            m_VkPipeline.Create2DPipeline(mainPass, program.m_VertexModule, program.m_FragmentModule, BLEND_ADDITIVE);
+        if (offscreenPass != VK_NULL_HANDLE)
+        {
+            program.m_PipelineOffscreen = m_VkPipeline.Create2DPipeline(offscreenPass, program.m_VertexModule,
+                                                                        program.m_FragmentModule, BLEND_ALPHA);
+            program.m_PipelineOffscreenAdditive = m_VkPipeline.Create2DPipeline(
+                offscreenPass, program.m_VertexModule, program.m_FragmentModule, BLEND_ADDITIVE);
+        }
+    }
+
     void QuarkVkRenderer::CreateShaderPipelines()
     {
         m_VkShaderCompiler.FreePipelines();
@@ -1417,15 +1434,7 @@ namespace qci
             (void)id;
             if (!program.m_Supports3D)
             {
-                program.m_Pipeline = m_VkPipeline.Create2DPipeline(m_VkRenderPass.Get(),
-                                                                 program.m_VertexModule,
-                                                                 program.m_FragmentModule);
-                if (m_VkRenderTarget.RenderPass() != VK_NULL_HANDLE)
-                {
-                    program.m_PipelineOffscreen = m_VkPipeline.Create2DPipeline(m_VkRenderTarget.RenderPass(),
-                                                                                program.m_VertexModule,
-                                                                                program.m_FragmentModule);
-                }
+                CreateShader2DPipelines(program);
             }
             else
             {
@@ -3070,9 +3079,10 @@ namespace qci
                         if (item.m_ShaderProgramId != 0)
                         {
                             const VkShaderProgramData* pShaderProgram = m_VkShaderCompiler.GetProgram(item.m_ShaderProgramId);
-                            if (pShaderProgram != nullptr && pShaderProgram->m_PipelineOffscreen != VK_NULL_HANDLE)
+                            if (pShaderProgram != nullptr &&
+                                pShaderProgram->Get2D(item.m_BlendMode, true) != VK_NULL_HANDLE)
                             {
-                                itemPipeline = pShaderProgram->m_PipelineOffscreen;
+                                itemPipeline = pShaderProgram->Get2D(item.m_BlendMode, true);
                                 applyItemShaderParams(secCmd, item, *pShaderProgram);
                             }
                         }
@@ -3116,9 +3126,10 @@ namespace qci
                         if (item.m_ShaderProgramId != 0)
                         {
                             const VkShaderProgramData* pShaderProgram = m_VkShaderCompiler.GetProgram(item.m_ShaderProgramId);
-                            if (pShaderProgram != nullptr && pShaderProgram->m_Pipeline != VK_NULL_HANDLE)
+                            if (pShaderProgram != nullptr &&
+                                pShaderProgram->Get2D(item.m_BlendMode, false) != VK_NULL_HANDLE)
                             {
-                                itemPipeline = pShaderProgram->m_Pipeline;
+                                itemPipeline = pShaderProgram->Get2D(item.m_BlendMode, false);
                                 applyItemShaderParams(secCmd, item, *pShaderProgram);
                             }
                         }

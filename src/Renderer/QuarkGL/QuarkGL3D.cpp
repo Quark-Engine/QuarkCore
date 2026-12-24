@@ -59,6 +59,7 @@ namespace qci
             out vec2 vTexCoord;
             out vec4 vColor;
             out float vFogDistance;
+            out vec3 vClipPosition;
 
             uniform mat4 uMvp;
             uniform vec4 uFogPlane;
@@ -68,6 +69,7 @@ namespace qci
                 vTexCoord = aTexCoord;
                 vColor = aColor;
                 gl_Position = uMvp * vec4(aPosition, 1.0);
+                vClipPosition = gl_Position.xyw;
             }
         )";
 
@@ -77,15 +79,21 @@ namespace qci
             in vec2 vTexCoord;
             in vec4 vColor;
             in float vFogDistance;
+            in vec3 vClipPosition;
 
             out vec4 FragColor;
 
             uniform sampler2D uTexture;
+            uniform sampler2D uLightMap;
+            uniform float uLightScale;
             uniform vec4 uFogParams;
             uniform vec4 uFogColor;
 
             void main() {
                 FragColor = texture(uTexture, vTexCoord) * vColor;
+                if (uLightScale > 0.0) {
+                    FragColor.rgb *= texture(uLightMap, vClipPosition.xy / vClipPosition.z * 0.5 + 0.5).rgb * uLightScale;
+                }
                 if (uFogParams.z > 0.5) {
                     float amount = max(vFogDistance, 0.0) * uFogParams.x;
                     float visibility = uFogParams.z < 1.5
@@ -125,6 +133,8 @@ namespace qci
             state.m_ColoredFogColorLoc = glGetUniformLocation(state.m_ColoredShader, "uFogColor");
             glUseProgram(state.m_ColoredShader);
             glUniform1i(glGetUniformLocation(state.m_ColoredShader, "uTexture"), 0);
+            state.m_ColoredLightScaleLoc = glGetUniformLocation(state.m_ColoredShader, "uLightScale");
+            glUniform1i(glGetUniformLocation(state.m_ColoredShader, "uLightMap"), 1);
 
             glGenVertexArrays(1, &state.m_ColoredVAO);
             glGenBuffers(1, &state.m_ColoredVBO);
@@ -218,7 +228,8 @@ namespace qci
     }
 
     void QuarkGL3D::DrawColoredTriangles(Model3DState& state, const Mat4& currentMatrix, GLuint textureId,
-                                         const ColoredVertex3D* pVertices, int vertexCount, const SFog3D& fog)
+                                         const ColoredVertex3D* pVertices, int vertexCount, const SFog3D& fog,
+                                         const SLightMap3D& lightMap)
     {
         if (state.m_ColoredShader == 0)
         {
@@ -239,6 +250,13 @@ namespace qci
                     fogUniforms.m_Params.w);
         glUniform4f(state.m_ColoredFogColorLoc, fogUniforms.m_Color.x, fogUniforms.m_Color.y, fogUniforms.m_Color.z,
                     fogUniforms.m_Color.w);
+        const bool hasLight = lightMap.m_Texture.valid && lightMap.m_Texture.id != 0;
+        glUniform1f(state.m_ColoredLightScaleLoc, hasLight ? lightMap.m_Scale : 0.0f);
+        if (hasLight)
+        {
+            glActiveTexture(GL_TEXTURE1);
+            glBindTexture(GL_TEXTURE_2D, lightMap.m_Texture.id);
+        }
         glActiveTexture(GL_TEXTURE0);
         glBindTexture(GL_TEXTURE_2D, textureId != 0 ? textureId : state.m_WhiteTexture);
 
@@ -273,6 +291,7 @@ namespace qci
         state.m_ColoredFogPlaneLoc = -1;
         state.m_ColoredFogParamsLoc = -1;
         state.m_ColoredFogColorLoc = -1;
+        state.m_ColoredLightScaleLoc = -1;
     }
 
     void QuarkGL3D::Init3DGeometry(Model3DState& state)

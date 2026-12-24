@@ -75,6 +75,7 @@ namespace qci
             layout(location = 2) out vec3 vNormal;
             layout(location = 3) out vec3 vWorldPosition;
             layout(location = 4) out vec4 vTangent;
+            layout(location = 5) out vec3 vClipPosition;
             void main() {
                 gl_Position = aPosition;
                 vTexCoord = aTexCoord;
@@ -83,15 +84,19 @@ namespace qci
                 vNormal = normalLength > 0.0001 ? aNormal.xyz / normalLength : vec3(0.0);
                 vWorldPosition = aWorldPosition.xyz;
                 vTangent = vec4(normalize(aTangent.xyz), aTangent.w);
+                vClipPosition = aPosition.xyw;
             }
         )glsl";
 
         const char* s_pRuntime3DFragmentShader = R"glsl(
             #version 450
             layout(set = 0, binding = 1) uniform sampler2D albedoMap;
+            layout(set = 0, binding = 9) uniform sampler2D lightMap;
             layout(location = 0) in vec2 vTexCoord;
             layout(location = 1) in vec4 vColor;
             layout(location = 3) in vec3 vWorldPosition;
+            layout(location = 4) in vec4 vTangent;
+            layout(location = 5) in vec3 vClipPosition;
             layout(location = 0) out vec4 outColor;
             layout(push_constant) uniform FogData {
                 layout(offset = 208) vec4 plane;
@@ -101,6 +106,10 @@ namespace qci
 
             void main() {
                 outColor = texture(albedoMap, vTexCoord) * vColor;
+                if (vTangent.w < 0.0) {
+                    vec2 lightCoord = vClipPosition.xy / vClipPosition.z * 0.5 + 0.5;
+                    outColor.rgb *= texture(lightMap, lightCoord).rgb * -vTangent.w;
+                }
                 if (fog.params.z > 0.5) {
                     float amount = max(dot(fog.plane, vec4(vWorldPosition, 1.0)), 0.0) * fog.params.x;
                     float visibility = fog.params.z < 1.5

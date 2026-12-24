@@ -94,6 +94,20 @@ struct SFogUniforms3D
 };
 
 /**
+ * @brief Screen-sized picture of the light that falls on 2D graphics.
+ *
+ * The texture covers the whole render target and is usually the texture of a render texture with
+ * the same aspect ratio. The color under a pixel times m_Scale multiplies the drawn color.
+ */
+struct SLightMap3D
+{
+    /** Light picture; an invalid texture means full light. */
+    Texture2D m_Texture = {};
+    /** Light that the brightest value of the texture stands for. */
+    float m_Scale = 1.0f;
+};
+
+/**
  * @brief Ray for raycasting operations.
  */
 struct Ray
@@ -569,6 +583,20 @@ QCAPI void DrawTexturedTriangles3D(Texture2D texture, const ColoredVertex3D* pVe
  */
 QCAPI void DrawTexturedTriangles3D(Texture2D texture, const ColoredVertex3D* pVertices, int vertexCount,
                                    const SFog3D& fog);
+
+/**
+ * @brief Draw textured, transparent triangles in one batch, lit by a light map and covered with fog.
+ *
+ * Works like the version with fog. The light changes the color, but not the transparency.
+ *
+ * @param texture Texture to apply; an invalid texture draws plain vertex colors.
+ * @param pVertices Triangle list, three vertices per triangle.
+ * @param vertexCount Number of vertices; an incomplete last triangle is ignored.
+ * @param fog Fog settings.
+ * @param lightMap Light that falls on the triangles.
+ */
+QCAPI void DrawTexturedTriangles3D(Texture2D texture, const ColoredVertex3D* pVertices, int vertexCount,
+                                   const SFog3D& fog, const SLightMap3D& lightMap);
 
 /**
  * @brief Convert fog settings to shader values.

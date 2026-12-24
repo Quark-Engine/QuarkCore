@@ -207,7 +207,7 @@ namespace qci
         void UnloadMesh(Mesh& mesh) override;
         void DrawMesh(const Mesh& mesh, const Material& material, const Mat4& transform) override;
         void DrawTexturedTriangles3D(const ITexture& texture, const ColoredVertex3D* pVertices, int vertexCount,
-                                     const SFog3D& fog) override;
+                                     const SFog3D& fog, const SLightMap3D& lightMap) override;
         void DrawMeshInstanced(const Mesh& mesh, const Material& material, const Mat4* pTransforms,
                                int instances) override;
 

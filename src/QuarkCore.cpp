@@ -6722,6 +6722,12 @@ SFogUniforms3D BuildFogUniforms3D(const SFog3D& fog, const Mat4& view)
 
 void DrawTexturedTriangles3D(Texture2D texture, const ColoredVertex3D* pVertices, int vertexCount, const SFog3D& fog)
 {
+    DrawTexturedTriangles3D(texture, pVertices, vertexCount, fog, SLightMap3D{});
+}
+
+void DrawTexturedTriangles3D(Texture2D texture, const ColoredVertex3D* pVertices, int vertexCount, const SFog3D& fog,
+                             const SLightMap3D& lightMap)
+{
     const int wholeVertexCount = vertexCount - vertexCount % 3;
     if (!pVertices || wholeVertexCount <= 0)
     {
@@ -6729,7 +6735,7 @@ void DrawTexturedTriangles3D(Texture2D texture, const ColoredVertex3D* pVertices
     }
 
     ITexture internalTexture{texture.id, texture.width, texture.height, texture.mipmaps, texture.format, texture.valid};
-    gRenderer.DrawTexturedTriangles3D(internalTexture, pVertices, wholeVertexCount, fog);
+    gRenderer.DrawTexturedTriangles3D(internalTexture, pVertices, wholeVertexCount, fog, lightMap);
 }
 
 void DrawTriangleStrip3D(const Vec3* pPoints, int pointCount, Color color)

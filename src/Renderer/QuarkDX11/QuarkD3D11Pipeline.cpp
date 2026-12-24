@@ -157,6 +157,10 @@ namespace qci
                 if (input.normal.w > 0.5) {
                     lit = ApplyLights(input.worldPosition.xyz, shadingNormal, baseColor);
                 }
+                if (input.tangent.w < 0.0) {
+                    float2 lightCoord = input.normal.xy / input.normal.z * float2(0.5, -0.5) + 0.5;
+                    lit *= normalMap.Sample(normalSampler, lightCoord).rgb * -input.tangent.w;
+                }
                 if (input.normal.w < -0.5) {
                     float amount = max(input.worldPosition.x, 0.0) * input.worldPosition.y;
                     float mode = input.worldPosition.w;

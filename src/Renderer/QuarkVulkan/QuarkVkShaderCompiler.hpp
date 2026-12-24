@@ -23,6 +23,8 @@ namespace qci
         VkShaderModule m_FragmentModule = VK_NULL_HANDLE;
         VkPipeline m_Pipeline = VK_NULL_HANDLE;
         VkPipeline m_PipelineOffscreen = VK_NULL_HANDLE;
+        VkPipeline m_PipelineAdditive = VK_NULL_HANDLE;
+        VkPipeline m_PipelineOffscreenAdditive = VK_NULL_HANDLE;
         VkPipeline m_Pipeline3D = VK_NULL_HANDLE;
         VkPipeline m_Pipeline3DCulled = VK_NULL_HANDLE;
         VkPipeline m_Pipeline3DOffscreen = VK_NULL_HANDLE;
@@ -37,6 +39,15 @@ namespace qci
         std::unordered_map<int, std::string> m_UniformNames;
         std::unordered_map<int, VkPushConstantMember> m_PushConstantMembers;
         VkShaderPushConstants m_PushConstants{};
+
+        VkPipeline Get2D(int blendMode, bool offscreen) const
+        {
+            if (blendMode == BLEND_ADDITIVE || blendMode == BLEND_ADD_COLORS)
+            {
+                return offscreen ? m_PipelineOffscreenAdditive : m_PipelineAdditive;
+            }
+            return offscreen ? m_PipelineOffscreen : m_Pipeline;
+        }
     };
 
     class QuarkVkShaderCompiler

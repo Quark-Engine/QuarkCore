@@ -2966,7 +2966,8 @@ namespace qci
     }
 
     void QuarkD3D11Renderer::DrawTexturedTriangles3D(const ITexture& texture, const ColoredVertex3D* pVertices,
-                                                     int vertexCount, const SFog3D& fog)
+                                                     int vertexCount, const SFog3D& fog,
+                                                     const SLightMap3D& lightMap)
     {
         constexpr size_t FLOATS_PER_VERTEX = 22;
         constexpr float FOG_VERTEX_MARK = -1.0f;
@@ -2975,6 +2976,10 @@ namespace qci
         {
             pTextureResource = m_Resources.ShaderResource(m_WhiteShaderTexture.m_Id);
         }
+
+        auto* pLightResource =
+            lightMap.m_Texture.valid ? m_Resources.ShaderResource(lightMap.m_Texture.id) : nullptr;
+        const bool hasLight = pLightResource != nullptr;
 
         const size_t totalVertices = static_cast<size_t>(vertexCount);
         const size_t sliceOffset =
@@ -3016,11 +3021,18 @@ namespace qci
                                              pVertex[19] = fogUniforms.m_Color.y;
                                              pVertex[20] = fogUniforms.m_Color.z;
                                          }
+                                         if (hasLight)
+                                         {
+                                             pVertex[14] = clip.x;
+                                             pVertex[15] = clip.y;
+                                             pVertex[16] = clip.w;
+                                             pVertex[21] = -lightMap.m_Scale;
+                                         }
                                      }
                                  });
 
-        m_Commands.SubmitQueued3DTextured(sliceOffset, static_cast<UINT>(totalVertices), pTextureResource, nullptr,
-                                          true);
+        m_Commands.SubmitQueued3DTextured(sliceOffset, static_cast<UINT>(totalVertices), pTextureResource,
+                                          pLightResource, true);
     }
 
     void QuarkD3D11Renderer::DrawMeshInstanced(const Mesh& mesh, const Material& material, const Mat4* pTransforms,

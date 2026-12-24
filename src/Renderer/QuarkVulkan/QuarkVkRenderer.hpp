@@ -429,7 +429,7 @@ namespace qci
         void DrawMesh(const Mesh& mesh, const Material& material, const Mat4& transform) override;
         void DrawMeshInstanced(const Mesh& mesh, const Material& material, const Mat4* pTransforms, int instances) override;
         void DrawTexturedTriangles3D(const ITexture& texture, const ColoredVertex3D* pVertices, int vertexCount,
-                                     const SFog3D& fog) override;
+                                     const SFog3D& fog, const SLightMap3D& lightMap) override;
 
         void RefreshViewport() override;
 
@@ -509,6 +509,7 @@ namespace qci
         void CreateRenderPass();
         void Create3DUniformBuffer();
         void CreateShaderPipelines();
+        void CreateShader2DPipelines(VkShaderProgramData& program);
         void CreateFramebuffers();
         void CreateFrameVertexIndexBuffers();
         void CreateWhiteTexture();

@@ -3690,7 +3690,7 @@ namespace qci
     }
 
     void QuarkGLRenderer::DrawTexturedTriangles3D(const ITexture& texture, const ColoredVertex3D* pVertices,
-                                                  int vertexCount, const SFog3D& fog)
+                                                  int vertexCount, const SFog3D& fog, const SLightMap3D& lightMap)
     {
         FlushLines3D();
         FlushTriangles3D();
@@ -3700,7 +3700,7 @@ namespace qci
         }
 
         QuarkGL3D::DrawColoredTriangles(m_3D, m_CurrentMatrix, texture.IsValid() ? texture.m_Id : 0u, pVertices,
-                                        vertexCount, fog);
+                                        vertexCount, fog, lightMap);
     }
 
     void QuarkGLRenderer::DrawMeshInstanced(const Mesh& mesh, const Material& material, const Mat4* pTransforms, int instances)
