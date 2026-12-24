@@ -332,6 +332,23 @@ QCAPI void UnloadModel(Model& model);
 QCAPI ModelAnimation* LoadModelAnimations(const char* pFileName, int* pAnimCount);
 
 /**
+ * @brief Load model animations and the skeleton of the file, which is also read without animations.
+ *
+ * @param pFileName Path to the animated model file (fbx, gltf, glb, dae, ...).
+ * @param pAnimCount Output number of loaded animations.
+ * @param pOutSkeleton Receives the bones and the rest pose (release with UnloadModelSkeleton); may be null.
+ * @return Allocated array of ModelAnimation.
+ */
+QCAPI ModelAnimation* LoadModelAnimations(const char* pFileName, int* pAnimCount, ModelSkeleton* pOutSkeleton);
+
+/**
+ * @brief Unload a skeleton loaded with LoadModelAnimations.
+ *
+ * @param skeleton Skeleton to unload.
+ */
+QCAPI void UnloadModelSkeleton(ModelSkeleton& skeleton);
+
+/**
  * @brief Update the model animation pose at a given frame (CPU/GPU skinning + bone matrices).
  *
  * @param model Model to update.

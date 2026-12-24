@@ -9504,6 +9504,11 @@ static void BuildKeyframePoses(const ModelSkeleton& skeleton, const std::vector<
 
 ModelAnimation* LoadModelAnimations(const char* pFileName, int* pAnimCount)
 {
+    return LoadModelAnimations(pFileName, pAnimCount, nullptr);
+}
+
+ModelAnimation* LoadModelAnimations(const char* pFileName, int* pAnimCount, ModelSkeleton* pOutSkeleton)
+{
     if (pAnimCount != nullptr)
         *pAnimCount = 0;
     if (pFileName == nullptr || *pFileName == '\0')
@@ -9517,17 +9522,23 @@ ModelAnimation* LoadModelAnimations(const char* pFileName, int* pAnimCount)
         return nullptr;
     }
 
-    if (pScene->mNumAnimations == 0)
-    {
-        TraceLog(LogLevel::Warn, "MODEL", TextFormat("[Anim] No animations found in %s", pFileName));
-        return nullptr;
-    }
-
     ModelSkeleton skel{};
     const unsigned int nodeCount = CountSceneNodes(pScene->mRootNode);
     skel.bones = new BoneInfo[nodeCount];
     skel.bindPose = new Transform[nodeCount];
     BuildSkeletonFromHierarchy(pScene->mRootNode, skel, -1);
+
+    if (pScene->mNumAnimations == 0)
+    {
+        if (pOutSkeleton != nullptr)
+        {
+            *pOutSkeleton = skel;
+            return nullptr;
+        }
+        TraceLog(LogLevel::Warn, "MODEL", TextFormat("[Anim] No animations found in %s", pFileName));
+        UnloadModelSkeleton(skel);
+        return nullptr;
+    }
 
     const int count = static_cast<int>(pScene->mNumAnimations);
     ModelAnimation* pResult = new ModelAnimation[count];
@@ -9557,12 +9568,25 @@ ModelAnimation* LoadModelAnimations(const char* pFileName, int* pAnimCount)
         BuildKeyframePoses(skel, vChannels, range, ticksPerSecond, dst);
     }
 
-    delete[] skel.bones;
-    delete[] skel.bindPose;
+    if (pOutSkeleton != nullptr)
+    {
+        *pOutSkeleton = skel;
+    }
+    else
+    {
+        UnloadModelSkeleton(skel);
+    }
 
     if (pAnimCount != nullptr)
         *pAnimCount = count;
     return pResult;
+}
+
+void UnloadModelSkeleton(ModelSkeleton& skeleton)
+{
+    delete[] skeleton.bones;
+    delete[] skeleton.bindPose;
+    skeleton = {};
 }
 
 void UnloadModelAnimations(ModelAnimation* pAnimations, int animCount)

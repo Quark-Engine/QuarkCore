@@ -27,9 +27,19 @@ namespace
         const std::filesystem::path path = std::filesystem::temp_directory_path() / "quark_animation_timing.gltf";
         std::ofstream(path) << GLTF_TEXT;
         int count = 0;
-        ModelAnimation* pAnimations = LoadModelAnimations(path.string().c_str(), &count);
+        ModelSkeleton skeleton;
+        ModelAnimation* pAnimations = LoadModelAnimations(path.string().c_str(), &count, &skeleton);
         std::error_code error;
         std::filesystem::remove(path, error);
+        const bool hasSkeleton = skeleton.boneCount > 0 && skeleton.bones && skeleton.bindPose &&
+            count == 1 && skeleton.boneCount == pAnimations[0].boneCount;
+        UnloadModelSkeleton(skeleton);
+        if (!hasSkeleton || skeleton.bones)
+        {
+            std::cerr << "skeleton of the file was not read" << std::endl;
+            UnloadModelAnimations(pAnimations, count);
+            return 7;
+        }
         if (count != 1 || !NearlyEqual(pAnimations[0].duration, 1.0f, 0.001f) || !pAnimations[0].bones)
         {
             std::cerr << "animation was not read with its real duration" << std::endl;
