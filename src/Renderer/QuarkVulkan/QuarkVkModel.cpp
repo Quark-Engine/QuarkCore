@@ -165,6 +165,7 @@ namespace qci
             mesh.boneOffsetCount = 0;
             mesh.animVertices = nullptr;
             mesh.animNormals = nullptr;
+            qcFreeMeshBindPose(mesh);
 
             mesh.vertexCount = 0;
             mesh.triangleCount = 0;
@@ -318,10 +319,9 @@ namespace qci
         const aiScene* pScene = nullptr;
         try
         {
-            pScene = importer.ReadFile(
-                pFilePath,
-                aiProcess_Triangulate | aiProcess_GenNormals | aiProcess_FlipUVs |
-                    aiProcess_PopulateArmatureData);
+            pScene = qcReadModelScene(importer, pFilePath,
+                                      aiProcess_Triangulate | aiProcess_GenNormals | aiProcess_FlipUVs |
+                                          aiProcess_PopulateArmatureData | aiProcess_LimitBoneWeights);
         }
         catch (const std::exception& error)
         {
@@ -446,6 +446,8 @@ namespace qci
             const char* pMeshName = pSourceMesh->mName.length > 0 ? pSourceMesh->mName.C_Str() : "unnamed";
             TraceLog(LogLevel::Trace, "MODEL", TextFormat("[Vulkan] Mesh #%d ('%s'): %d vertices, %d triangles, Material: #%d", i, pMeshName, dst.vertexCount, dst.triangleCount, model.meshMaterial[i]));
         }
+
+        qcApplyModelBindPose(pScene, pFilePath, model);
 
         TraceLog(LogLevel::Info, "MODEL", TextFormat("[Vulkan] Model loaded successfully: %s (%d meshes, %d materials, %d total vertices, %d total triangles)", pFilePath ? pFilePath : "<null>", model.meshCount, model.materialCount, totalVertices, totalTriangles));
 
@@ -624,6 +626,9 @@ namespace qci
         case 2:
             copyBytes(mesh.texcoords, static_cast<std::size_t>(mesh.vertexCount) * 2u * sizeof(float));
             break;
+        case MESH_BUFFER_TANGENTS:
+            copyBytes(mesh.tangents, static_cast<std::size_t>(mesh.vertexCount) * 3u * sizeof(float));
+            break;
         case 6:
             copyBytes(mesh.indices, static_cast<std::size_t>(mesh.triangleCount) * 3u * sizeof(unsigned short));
             break;
@@ -631,9 +636,9 @@ namespace qci
             break;
         }
 
-        if (index == 0 || index == 1 || index == 2 || index == 6)
+        if (index == 0 || index == 1 || index == 2 || index == MESH_BUFFER_TANGENTS || index == 6)
         {
-            ensure_mesh_tangents(mesh, true);
+            ensure_mesh_tangents(mesh, index != MESH_BUFFER_TANGENTS);
             if (hadStaticGpuMesh && m_DynamicMeshes.find(mesh.vertices) == m_DynamicMeshes.end() &&
                 !UploadStaticGpuMesh(mesh))
             {

@@ -3,6 +3,8 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
+#include <fstream>
 #include <iostream>
 
 namespace
@@ -10,6 +12,48 @@ namespace
     bool NearlyEqual(float a, float b, float eps = 1e-4f)
     {
         return std::fabs(a - b) <= eps;
+    }
+
+    int CheckAnimationTiming()
+    {
+        constexpr const char* GLTF_TEXT = R"({"asset":{"version":"2.0"},"scene":0,"scenes":[{"nodes":[0]}],
+"nodes":[{"name":"Mover"}],
+"animations":[{"name":"Move","channels":[{"sampler":0,"target":{"node":0,"path":"translation"}}],
+"samplers":[{"input":0,"output":1,"interpolation":"LINEAR"}]}],
+"accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"SCALAR","min":[0],"max":[1]},
+{"bufferView":1,"componentType":5126,"count":3,"type":"VEC3"}],
+"bufferViews":[{"buffer":0,"byteOffset":0,"byteLength":12},{"buffer":0,"byteOffset":12,"byteLength":36}],
+"buffers":[{"byteLength":48,"uri":"data:application/octet-stream;base64,AAAAAAAAgD4AAIA/AAAAAAAAAAAAAAAAAACAPwAAAAAAAAAAAAAAQAAAAAAAAAAA"}]})";
+        const std::filesystem::path path = std::filesystem::temp_directory_path() / "quark_animation_timing.gltf";
+        std::ofstream(path) << GLTF_TEXT;
+        int count = 0;
+        ModelAnimation* pAnimations = LoadModelAnimations(path.string().c_str(), &count);
+        std::error_code error;
+        std::filesystem::remove(path, error);
+        if (count != 1 || !NearlyEqual(pAnimations[0].duration, 1.0f, 0.001f) || !pAnimations[0].bones)
+        {
+            std::cerr << "animation was not read with its real duration" << std::endl;
+            UnloadModelAnimations(pAnimations, count);
+            return 5;
+        }
+        int mover = -1;
+        for (unsigned int bone = 0; bone < pAnimations[0].boneCount; ++bone)
+        {
+            if (std::strcmp(pAnimations[0].bones[bone].name, "Mover") == 0)
+            {
+                mover = static_cast<int>(bone);
+            }
+        }
+        const int quarter = static_cast<int>(std::lround(0.25f * pAnimations[0].frameRate));
+        const bool isTimed = mover >= 0 && pAnimations[0].keyframeCount > quarter &&
+            NearlyEqual(pAnimations[0].keyframePoses[quarter][mover].translation.x, 1.0f, 0.001f);
+        UnloadModelAnimations(pAnimations, count);
+        if (!isTimed)
+        {
+            std::cerr << "keyframes are not placed by their time" << std::endl;
+            return 6;
+        }
+        return 0;
     }
 } // anonymous
 
@@ -73,6 +117,14 @@ int main()
         return 4;
     }
 
+    const Transform pose{ { 15.0f, 0.0f, 0.0f }, Quaternion{ 0.0f, 0.0f, 0.0f, 1.0f }, { 1.0f, 1.0f, 1.0f } };
+    UpdateModelPose(model, &pose, 1);
+    if (!NearlyEqual(mesh.animVertices[0], 5.0f))
+    {
+        std::cerr << "mesh vertex was not skinned to the given pose: " << mesh.animVertices[0] << std::endl;
+        return 7;
+    }
+
     delete[] mesh.boneOffsets;
     delete[] model.meshes;
     delete[] model.skeleton.bones;
@@ -84,5 +136,5 @@ int main()
     }
     delete[] animation.keyframePoses;
 
-    return 0;
+    return CheckAnimationTiming();
 }

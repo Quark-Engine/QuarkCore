@@ -2914,8 +2914,9 @@ namespace qci
         const aiScene* pScene = nullptr;
         try
         {
-            pScene = importer.ReadFile(pFilePath, aiProcess_Triangulate | aiProcess_GenNormals |
-                                                    aiProcess_FlipUVs | aiProcess_PopulateArmatureData);
+            pScene = qcReadModelScene(importer, pFilePath,
+                                      aiProcess_Triangulate | aiProcess_GenNormals | aiProcess_FlipUVs |
+                                          aiProcess_PopulateArmatureData | aiProcess_LimitBoneWeights);
         }
         catch (const std::exception& error)
         {
@@ -3185,6 +3186,8 @@ namespace qci
             TraceLog(LogLevel::Trace, "MODEL", TextFormat("[OpenGL] Mesh #%u ('%s'): %d vertices, %d triangles, VAO: %u, Material: #%d", i, pMeshName, qMesh.vertexCount, qMesh.triangleCount, qMesh.vaoId, model.meshMaterial[i]));
         }
 
+        qcApplyModelBindPose(pScene, pFilePath, model);
+
         TraceLog(LogLevel::Info, "MODEL", TextFormat("[OpenGL] Model loaded successfully: %s (%d meshes, %d materials, %d total vertices, %d total triangles)", pFilePath ? pFilePath : "<null>", model.meshCount, model.materialCount, totalVertices, totalTriangles));
         return model;
     }
@@ -3210,6 +3213,7 @@ namespace qci
             delete[] mesh.animNormals;
             delete[] mesh.bindVertices;
             delete[] mesh.bindNormals;
+            delete[] mesh.bindTangents;
             mesh = {};
         }
 
@@ -3516,8 +3520,10 @@ namespace qci
         const auto buffersIt = m_MeshBuffersByVao.find(mesh.vaoId);
         if (buffersIt != m_MeshBuffersByVao.end() && buffersIt->second.m_ShareKey != 0)
         {
-            if (index != 0 && index != 1 && index != 2 && index != 6)
+            if (index != 0 && index != 1 && index != 2 && index != MESH_BUFFER_TANGENTS && index != 6)
+            {
                 return;
+            }
 
             ensure_mesh_tangents(mesh);
             std::vector<float> vVertexData;
@@ -3527,7 +3533,7 @@ namespace qci
             return;
         }
 
-        if ((index == 0 || index == 1 || index == 2) && mesh.vboId)
+        if ((index == 0 || index == 1 || index == 2 || index == MESH_BUFFER_TANGENTS) && mesh.vboId)
         {
             ensure_mesh_tangents(mesh);
 
@@ -3579,6 +3585,7 @@ namespace qci
         mesh.animVertices = nullptr;
         delete[] mesh.animNormals;
         mesh.animNormals = nullptr;
+        qcFreeMeshBindPose(mesh);
 
         mesh.vertexCount = 0;
         mesh.triangleCount = 0;

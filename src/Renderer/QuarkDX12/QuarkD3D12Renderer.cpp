@@ -1342,9 +1342,9 @@ namespace qci
         const aiScene* pScene = nullptr;
         try
         {
-            pScene = importer.ReadFile(pFilePath,
-                                       aiProcess_Triangulate | aiProcess_GenNormals | aiProcess_FlipUVs |
-                                           aiProcess_PopulateArmatureData);
+            pScene = qcReadModelScene(importer, pFilePath,
+                                      aiProcess_Triangulate | aiProcess_GenNormals | aiProcess_FlipUVs |
+                                          aiProcess_PopulateArmatureData | aiProcess_LimitBoneWeights);
         }
         catch (const std::exception& error)
         {
@@ -1568,6 +1568,8 @@ namespace qci
             model.meshMaterial[meshIndex] = static_cast<int>(pSourceMesh->mMaterialIndex);
         }
 
+        qcApplyModelBindPose(pScene, pFilePath, model);
+
         TraceLog(LogLevel::Info, "MODEL",
                  TextFormat("[D3D12] Model loaded successfully: %s (%d meshes, %d materials)", pFilePath,
                             model.meshCount, model.materialCount));
@@ -1723,6 +1725,9 @@ namespace qci
                 copyBytes(mesh.texcoords, static_cast<std::size_t>(mesh.vertexCount) * 2u * sizeof(float));
                 EnsureMeshTangents(mesh, true);
                 break;
+            case MESH_BUFFER_TANGENTS:
+                copyBytes(mesh.tangents, static_cast<std::size_t>(mesh.vertexCount) * 3u * sizeof(float));
+                break;
             case 6:
                 copyBytes(mesh.indices, static_cast<std::size_t>(mesh.triangleCount) * 3u * sizeof(unsigned short));
                 EnsureMeshTangents(mesh, true);
@@ -1761,6 +1766,7 @@ namespace qci
         mesh.animVertices = nullptr;
         delete[] mesh.animNormals;
         mesh.animNormals = nullptr;
+        qcFreeMeshBindPose(mesh);
 
         mesh.vertexCount = 0;
         mesh.triangleCount = 0;

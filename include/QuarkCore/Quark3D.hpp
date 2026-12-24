@@ -226,6 +226,9 @@ struct ModelAnimation
     unsigned int boneCount = 0;
     int keyframeCount = 0;
     ModelAnimPose* keyframePoses = nullptr;
+    float frameRate = 60.0f;   // Keyframes per second
+    float duration = 0.0f;     // Length in seconds
+    BoneInfo* bones = nullptr; // Skeleton of the file, boneCount elements (may be null)
 };
 
 /**
@@ -258,6 +261,8 @@ struct Mesh
     unsigned int vaoId = 0; // OpenGL Vertex Array Object ID
     unsigned int vboId = 0; // OpenGL Vertex Buffer Object ID
     unsigned int eboId = 0; // OpenGL Element Buffer Object ID
+
+    float* bindTangents = nullptr;
 };
 
 /**
@@ -318,6 +323,8 @@ QCAPI void UnloadModel(Model& model);
 /**
  * @brief Load model animations from file (release with UnloadModelAnimations).
  *
+ * Every animation is sampled at ModelAnimation::frameRate, so frame = seconds * frameRate.
+ *
  * @param pFileName Path to the animated model file (fbx, gltf, glb, dae, ...).
  * @param pAnimCount Output number of loaded animations.
  * @return Allocated array of ModelAnimation.
@@ -344,6 +351,15 @@ QCAPI void UpdateModelAnimation(Model model, ModelAnimation anim, float frame);
  * @param blend Blending factor between 0.0f and 1.0f.
  */
 QCAPI void UpdateModelAnimationEx(Model model, ModelAnimation animA, float frameA, ModelAnimation animB, float frameB, float blend);
+
+/**
+ * @brief Pose the model with one local transform per bone and update its meshes.
+ *
+ * @param model Model to update.
+ * @param pPose Local bone transforms in the order of model.skeleton.bones.
+ * @param boneCount Number of transforms; must match model.skeleton.boneCount.
+ */
+QCAPI void UpdateModelPose(Model model, const Transform* pPose, int boneCount);
 
 /**
  * @brief Check if the model animation skeleton matches the model skeleton.

@@ -14,6 +14,7 @@
 #include "Renderer/QuarkDX12/QuarkD3D12Renderer.hpp"
 #endif
 #include "QuarkInternal.hpp"
+#include "QuarkModelAnim.hpp"
 
 #include <SDL3/SDL.h>
 #if defined(QC_ENABLE_VULKAN)
@@ -40,6 +41,7 @@
 #include <iomanip>
 #include <iostream>
 #include <limits>
+#include <span>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -52,6 +54,7 @@
 #include FT_FREETYPE_H
 
 #include <assimp/Importer.hpp>
+#include <assimp/config.h>
 #include <assimp/scene.h>
 #include <assimp/postprocess.h>
 
@@ -6919,6 +6922,8 @@ namespace
         mesh.bindVertices = nullptr;
         delete[] mesh.bindNormals;
         mesh.bindNormals = nullptr;
+        delete[] mesh.bindTangents;
+        mesh.bindTangents = nullptr;
     }
 
     static Vec3 CalculateTriangleTangent(const Vec3& p0, const Vec3& p1, const Vec3& p2,
@@ -9069,15 +9074,19 @@ namespace
         return vLocals;
     }
 
-    void ApplySkinningToMesh(Model& model, Mesh& mesh)
+    float* CopyMeshStream(const float* pSource, int vertexCount)
     {
-        if (mesh.vertices == nullptr || mesh.vertexCount <= 0)
-            return;
-        if (mesh.boneIndices == nullptr || mesh.boneWeights == nullptr || model.boneMatrices == nullptr)
-            return;
-        if (model.skeleton.bones == nullptr || model.skeleton.boneCount == 0)
-            return;
+        if (pSource == nullptr || vertexCount <= 0)
+        {
+            return nullptr;
+        }
+        float* pCopy = new float[static_cast<size_t>(vertexCount) * 3u];
+        std::copy(pSource, pSource + static_cast<size_t>(vertexCount) * 3u, pCopy);
+        return pCopy;
+    }
 
+    void CaptureBindPose(Mesh& mesh)
+    {
         if (mesh.animVertices == nullptr)
         {
             mesh.animVertices = new float[static_cast<size_t>(mesh.vertexCount) * 3u];
@@ -9088,135 +9097,135 @@ namespace
         }
         if (mesh.bindVertices == nullptr)
         {
-            mesh.bindVertices = new float[static_cast<size_t>(mesh.vertexCount) * 3u];
-            std::copy(mesh.vertices, mesh.vertices + mesh.vertexCount * 3, mesh.bindVertices);
+            mesh.bindVertices = CopyMeshStream(mesh.vertices, mesh.vertexCount);
         }
-        if (mesh.normals != nullptr && mesh.bindNormals == nullptr)
+        if (mesh.bindNormals == nullptr)
         {
-            mesh.bindNormals = new float[static_cast<size_t>(mesh.vertexCount) * 3u];
-            std::copy(mesh.normals, mesh.normals + mesh.vertexCount * 3, mesh.bindNormals);
+            mesh.bindNormals = CopyMeshStream(mesh.normals, mesh.vertexCount);
         }
-
-        for (int v = 0; v < mesh.vertexCount; ++v)
+        if (mesh.bindTangents == nullptr)
         {
-            const int base = v * 3;
-            Vec3 pos{0.0f, 0.0f, 0.0f};
-            Vec3 normal{0.0f, 0.0f, 0.0f};
-            float totalWeight = 0.0f;
-
-            for (int slot = 0; slot < 4; ++slot)
-            {
-                const int boneIndex = static_cast<int>(mesh.boneIndices[static_cast<size_t>(v) * 4u + static_cast<size_t>(slot)]);
-                const float weight = mesh.boneWeights[static_cast<size_t>(v) * 4u + static_cast<size_t>(slot)];
-                if (boneIndex < 0 || boneIndex >= static_cast<int>(model.skeleton.boneCount) || weight <= 0.0f)
-                {
-                    continue;
-                }
-
-                const Mat4 boneMatrix = model.boneMatrices[static_cast<size_t>(boneIndex)] *
-                                        ((mesh.boneOffsets != nullptr && boneIndex < mesh.boneOffsetCount)
-                                             ? mesh.boneOffsets[boneIndex]
-                                             : Mat4::identity());
-                const Vec4 localPos{
-                    mesh.bindVertices[base + 0],
-                    mesh.bindVertices[base + 1],
-                    mesh.bindVertices[base + 2],
-                    1.0f};
-                const Vec4 worldPos = boneMatrix * localPos;
-                pos += Vec3{worldPos.x, worldPos.y, worldPos.z} * weight;
-
-                Vec3 localNormal{0.0f, 0.0f, 0.0f};
-                if (mesh.normals != nullptr)
-                {
-                    localNormal = Vec3{
-                        mesh.bindNormals[base + 0],
-                        mesh.bindNormals[base + 1],
-                        mesh.bindNormals[base + 2]};
-                }
-                else
-                {
-                    localNormal = Vec3{0.0f, 1.0f, 0.0f};
-                }
-
-                const Vec4 worldNormal = boneMatrix * Vec4{localNormal.x, localNormal.y, localNormal.z, 0.0f};
-                normal += Vec3{worldNormal.x, worldNormal.y, worldNormal.z} * weight;
-                totalWeight += weight;
-            }
-
-            if (totalWeight > 0.0f)
-            {
-                const float invWeight = 1.0f / totalWeight;
-                pos = pos * invWeight;
-                normal = normal * invWeight;
-                const float length = std::sqrt(normal.x * normal.x + normal.y * normal.y + normal.z * normal.z);
-                if (length > 0.0001f)
-                {
-                    normal = normal * (1.0f / length);
-                }
-            }
-            else
-            {
-                pos = Vec3{mesh.bindVertices[base + 0], mesh.bindVertices[base + 1], mesh.bindVertices[base + 2]};
-                if (mesh.normals != nullptr)
-                {
-                    normal = Vec3{mesh.bindNormals[base + 0], mesh.bindNormals[base + 1], mesh.bindNormals[base + 2]};
-                }
-                else
-                {
-                    normal = Vec3{0.0f, 1.0f, 0.0f};
-                }
-            }
-
-            mesh.animVertices[base + 0] = pos.x;
-            mesh.animVertices[base + 1] = pos.y;
-            mesh.animVertices[base + 2] = pos.z;
-            mesh.animNormals[base + 0] = normal.x;
-            mesh.animNormals[base + 1] = normal.y;
-            mesh.animNormals[base + 2] = normal.z;
-
-            mesh.vertices[base + 0] = pos.x;
-            mesh.vertices[base + 1] = pos.y;
-            mesh.vertices[base + 2] = pos.z;
-            if (mesh.normals != nullptr)
-            {
-                mesh.normals[base + 0] = normal.x;
-                mesh.normals[base + 1] = normal.y;
-                mesh.normals[base + 2] = normal.z;
-            }
+            mesh.bindTangents = CopyMeshStream(mesh.tangents, mesh.vertexCount);
         }
     }
 
-    void ApplyPoseToModel(Model model, const ModelSkeleton& skel,
-                          const std::vector<Transform>& vLocals,
-                          const ModelAnimation& anim, int f0)
+    Vec3 ReadStream(const float* pStream, int vertex)
     {
-        const unsigned int boneCount = static_cast<unsigned int>(vLocals.size());
-        if (boneCount == 0)
-            return;
+        const size_t base = static_cast<size_t>(vertex) * 3u;
+        return Vec3{ pStream[base], pStream[base + 1u], pStream[base + 2u] };
+    }
 
-        std::vector<Mat4> vGlobals(boneCount, Mat4::identity());
-        for (unsigned int b = 0; b < boneCount; ++b)
+    void WriteStream(float* pStream, int vertex, const Vec3& value)
+    {
+        const size_t base = static_cast<size_t>(vertex) * 3u;
+        pStream[base] = value.x;
+        pStream[base + 1u] = value.y;
+        pStream[base + 2u] = value.z;
+    }
+
+    Vec3 TransformDirection(const Mat4& matrix, const Vec3& direction)
+    {
+        const Vec3 result{ matrix.m[0] * direction.x + matrix.m[4] * direction.y + matrix.m[8] * direction.z,
+                           matrix.m[1] * direction.x + matrix.m[5] * direction.y + matrix.m[9] * direction.z,
+                           matrix.m[2] * direction.x + matrix.m[6] * direction.y + matrix.m[10] * direction.z };
+        const float length = std::sqrt(result.x * result.x + result.y * result.y + result.z * result.z);
+        return length > 1e-8f ? result * (1.0f / length) : direction;
+    }
+
+    Vec3 TransformPosition(const Mat4& matrix, const Vec3& point)
+    {
+        return Vec3{ matrix.m[0] * point.x + matrix.m[4] * point.y + matrix.m[8] * point.z + matrix.m[12],
+                     matrix.m[1] * point.x + matrix.m[5] * point.y + matrix.m[9] * point.z + matrix.m[13],
+                     matrix.m[2] * point.x + matrix.m[6] * point.y + matrix.m[10] * point.z + matrix.m[14] };
+    }
+
+    std::vector<Mat4> BuildSkinPalette(const Model& model, const Mesh& mesh)
+    {
+        std::vector<Mat4> vPalette(model.skeleton.boneCount);
+        for (size_t i = 0; i < vPalette.size(); ++i)
         {
-            Mat4 local = TransformToMatrix(vLocals[b].translation, vLocals[b].rotation, vLocals[b].scale);
-            if (skel.bones != nullptr && skel.bones[b].parent >= 0)
+            const bool hasOffset = mesh.boneOffsets != nullptr && static_cast<int>(i) < mesh.boneOffsetCount;
+            vPalette[i] = hasOffset ? model.boneMatrices[i] * mesh.boneOffsets[i] : model.boneMatrices[i];
+        }
+        return vPalette;
+    }
+
+    bool BlendSkinMatrix(const std::vector<Mat4>& vPalette, const Mesh& mesh, int vertex, Mat4& outMatrix)
+    {
+        const size_t base = static_cast<size_t>(vertex) * 4u;
+        float totalWeight = 0.0f;
+        std::fill(std::begin(outMatrix.m), std::end(outMatrix.m), 0.0f);
+        for (size_t slot = 0; slot < 4u; ++slot)
+        {
+            const float weight = mesh.boneWeights[base + slot];
+            const size_t bone = mesh.boneIndices[base + slot];
+            if (weight <= 0.0f || bone >= vPalette.size())
             {
-                vGlobals[b] = vGlobals[static_cast<size_t>(skel.bones[b].parent)] * local;
+                continue;
             }
-            else
+            for (int i = 0; i < 16; ++i)
             {
-                vGlobals[b] = local;
+                outMatrix.m[i] += vPalette[bone].m[i] * weight;
             }
+            totalWeight += weight;
+        }
+        if (totalWeight <= 0.0f)
+        {
+            outMatrix = Mat4::identity();
+            return false;
+        }
+        for (float& value : outMatrix.m)
+        {
+            value /= totalWeight;
+        }
+        return true;
+    }
+
+    bool ApplySkinningToMesh(const Model& model, Mesh& mesh)
+    {
+        if (mesh.vertices == nullptr || mesh.vertexCount <= 0 || mesh.boneIndices == nullptr ||
+            mesh.boneWeights == nullptr || model.boneMatrices == nullptr || model.skeleton.boneCount == 0)
+        {
+            return false;
         }
 
-        if (model.boneMatrices != nullptr)
+        CaptureBindPose(mesh);
+        const std::vector<Mat4> vPalette = BuildSkinPalette(model, mesh);
+        for (int vertex = 0; vertex < mesh.vertexCount; ++vertex)
         {
-            for (unsigned int b = 0; b < boneCount; ++b)
+            Mat4 skin;
+            BlendSkinMatrix(vPalette, mesh, vertex, skin);
+            const Vec3 position = TransformPosition(skin, ReadStream(mesh.bindVertices, vertex));
+            WriteStream(mesh.vertices, vertex, position);
+            WriteStream(mesh.animVertices, vertex, position);
+
+            const Vec3 bindNormal =
+                mesh.bindNormals != nullptr ? ReadStream(mesh.bindNormals, vertex) : Vec3{ 0.0f, 1.0f, 0.0f };
+            const Vec3 normal = TransformDirection(skin, bindNormal);
+            WriteStream(mesh.animNormals, vertex, normal);
+            if (mesh.normals != nullptr)
             {
-                model.boneMatrices[b] = vGlobals[b];
+                WriteStream(mesh.normals, vertex, normal);
+            }
+            if (mesh.tangents != nullptr && mesh.bindTangents != nullptr)
+            {
+                WriteStream(mesh.tangents, vertex, TransformDirection(skin, ReadStream(mesh.bindTangents, vertex)));
             }
         }
+        return true;
+    }
 
-        model.currentPose = (anim.keyframePoses != nullptr) ? anim.keyframePoses[f0] : nullptr;
+    std::vector<Mat4> BuildGlobalTransforms(const ModelSkeleton& skeleton, const Transform* pLocals)
+    {
+        std::vector<Mat4> vGlobals(skeleton.boneCount);
+        for (unsigned int bone = 0; bone < skeleton.boneCount; ++bone)
+        {
+            const Transform& local = pLocals[bone];
+            const Mat4 matrix = TransformToMatrix(local.translation, local.rotation, local.scale);
+            const int parent = skeleton.bones[bone].parent;
+            vGlobals[bone] = parent >= 0 ? vGlobals[static_cast<size_t>(parent)] * matrix : matrix;
+        }
+        return vGlobals;
     }
 
     void CollectSceneNodes(aiNode* pNode, std::vector<aiNode*>& vNodes)
@@ -9327,90 +9336,111 @@ void qcFreeModelSkeleton(Model& model)
     model.boneMatrices = nullptr;
 }
 
-static double AnimSampleTime(double startTime, double endTime, int frame, int totalFrames)
+namespace
 {
-    const double span = (endTime > startTime) ? (endTime - startTime) : 1.0;
-    const double t = static_cast<double>(frame) / static_cast<double>(std::max(1, totalFrames));
-    return startTime + span * t;
-}
+    constexpr float ANIMATION_FRAME_RATE = 60.0f;
+    constexpr double DEFAULT_TICKS_PER_SECOND = 25.0;
+    constexpr double MAX_ANIMATION_SECONDS = 3600.0;
+    constexpr int MAX_BONE_INDEX = 255;
 
-static aiVector3D InterpolateVectorKeys(const aiVectorKey* pKeys, unsigned int keyCount, double time)
-{
-    if (keyCount == 1)
-        return pKeys[0].mValue;
-
-    for (unsigned int k = 0; k + 1 < keyCount; ++k)
+    struct SKeySpan
     {
-        const double t0 = pKeys[k].mTime;
-        const double t1 = pKeys[k + 1].mTime;
-        const bool isLastSegment = (k + 1 == keyCount - 1);
+        unsigned int m_From = 0;
+        unsigned int m_To = 0;
+        float m_Weight = 0.0f;
+    };
 
-        if (time >= t0 && (time <= t1 || isLastSegment))
+    struct SAnimationRange
+    {
+        double m_Start = 0.0;
+        double m_End = 0.0;
+        bool m_HasKeys = false;
+    };
+
+    template <typename T> SKeySpan FindKeySpan(const T* pKeys, unsigned int keyCount, double time)
+    {
+        const T* pNext = std::upper_bound(pKeys, pKeys + keyCount, time,
+                                          [](double value, const T& key)
+                                          {
+                                              return value < key.mTime;
+                                          });
+        const unsigned int next = static_cast<unsigned int>(pNext - pKeys);
+        if (next == 0)
         {
-            const double weight = (t1 > t0) ? ((time - t0) / (t1 - t0)) : 0.0;
-            const aiVector3D& a = pKeys[k].mValue;
-            const aiVector3D& b = pKeys[k + 1].mValue;
-            return a + (b - a) * static_cast<float>(weight);
+            return {};
+        }
+        if (next == keyCount)
+        {
+            return SKeySpan{ keyCount - 1, keyCount - 1, 0.0f };
+        }
+        const double length = pKeys[next].mTime - pKeys[next - 1].mTime;
+        const float weight = length > 0.0 ? static_cast<float>((time - pKeys[next - 1].mTime) / length) : 0.0f;
+        return SKeySpan{ next - 1, next, weight };
+    }
+
+    aiVector3D SampleVectorKeys(const aiVectorKey* pKeys, unsigned int keyCount, double time)
+    {
+        const SKeySpan span = FindKeySpan(pKeys, keyCount, time);
+        const aiVector3D& from = pKeys[span.m_From].mValue;
+        return from + (pKeys[span.m_To].mValue - from) * span.m_Weight;
+    }
+
+    aiQuaternion SampleRotationKeys(const aiQuatKey* pKeys, unsigned int keyCount, double time)
+    {
+        const SKeySpan span = FindKeySpan(pKeys, keyCount, time);
+        aiQuaternion result;
+        aiQuaternion::Interpolate(result, pKeys[span.m_From].mValue, pKeys[span.m_To].mValue, span.m_Weight);
+        result.Normalize();
+        return result;
+    }
+
+    void SampleBoneChannel(const aiNodeAnim& channel, double time, Transform& outPose)
+    {
+        if (channel.mNumPositionKeys > 0)
+        {
+            const aiVector3D position = SampleVectorKeys(channel.mPositionKeys, channel.mNumPositionKeys, time);
+            outPose.translation = Vec3{ position.x, position.y, position.z };
+        }
+        if (channel.mNumRotationKeys > 0)
+        {
+            const aiQuaternion rotation = SampleRotationKeys(channel.mRotationKeys, channel.mNumRotationKeys, time);
+            outPose.rotation = Quaternion{ rotation.x, rotation.y, rotation.z, rotation.w };
+        }
+        if (channel.mNumScalingKeys > 0)
+        {
+            const aiVector3D scale = SampleVectorKeys(channel.mScalingKeys, channel.mNumScalingKeys, time);
+            outPose.scale = Vec3{ scale.x, scale.y, scale.z };
         }
     }
-    return pKeys[0].mValue;
-}
 
-static aiQuaternion InterpolateRotationKeys(const aiQuatKey* pKeys, unsigned int keyCount, double time)
-{
-    if (keyCount == 1)
-        return pKeys[0].mValue;
-
-    for (unsigned int k = 0; k + 1 < keyCount; ++k)
+    template <typename T> void ExtendRange(SAnimationRange& range, const T* pKeys, unsigned int keyCount)
     {
-        const double t0 = pKeys[k].mTime;
-        const double t1 = pKeys[k + 1].mTime;
-        const bool isLastSegment = (k + 1 == keyCount - 1);
-
-        if (time >= t0 && (time <= t1 || isLastSegment))
+        if (pKeys == nullptr || keyCount == 0)
         {
-            const double weight = (t1 > t0) ? ((time - t0) / (t1 - t0)) : 0.0;
-            aiQuaternion result;
-            aiQuaternion::Interpolate(result, pKeys[k].mValue, pKeys[k + 1].mValue, static_cast<float>(weight));
-            result.Normalize();
-            return result;
+            return;
         }
-    }
-    return pKeys[0].mValue;
-}
-
-static void SampleBoneChannel(const aiNodeAnim* pChannel, int frame, int totalFrames, Transform& outPose)
-{
-    if (pChannel->mNumPositionKeys > 0)
-    {
-        const double time = AnimSampleTime(
-            pChannel->mPositionKeys[0].mTime,
-            pChannel->mPositionKeys[pChannel->mNumPositionKeys - 1].mTime,
-            frame, totalFrames);
-        const aiVector3D pos = InterpolateVectorKeys(pChannel->mPositionKeys, pChannel->mNumPositionKeys, time);
-        outPose.translation = Vec3{pos.x, pos.y, pos.z};
+        const double start = pKeys[0].mTime;
+        const double end = pKeys[keyCount - 1].mTime;
+        range.m_Start = range.m_HasKeys ? std::min(range.m_Start, start) : start;
+        range.m_End = range.m_HasKeys ? std::max(range.m_End, end) : end;
+        range.m_HasKeys = true;
     }
 
-    if (pChannel->mNumRotationKeys > 0)
+    SAnimationRange FindAnimationRange(const std::vector<const aiNodeAnim*>& vChannels)
     {
-        const double time = AnimSampleTime(
-            pChannel->mRotationKeys[0].mTime,
-            pChannel->mRotationKeys[pChannel->mNumRotationKeys - 1].mTime,
-            frame, totalFrames);
-        const aiQuaternion rot = InterpolateRotationKeys(pChannel->mRotationKeys, pChannel->mNumRotationKeys, time);
-        outPose.rotation = Quaternion{rot.x, rot.y, rot.z, rot.w};
+        SAnimationRange range;
+        for (const aiNodeAnim* pChannel : vChannels)
+        {
+            if (pChannel != nullptr)
+            {
+                ExtendRange(range, pChannel->mPositionKeys, pChannel->mNumPositionKeys);
+                ExtendRange(range, pChannel->mRotationKeys, pChannel->mNumRotationKeys);
+                ExtendRange(range, pChannel->mScalingKeys, pChannel->mNumScalingKeys);
+            }
+        }
+        return range;
     }
-
-    if (pChannel->mNumScalingKeys > 0)
-    {
-        const double time = AnimSampleTime(
-            pChannel->mScalingKeys[0].mTime,
-            pChannel->mScalingKeys[pChannel->mNumScalingKeys - 1].mTime,
-            frame, totalFrames);
-        const aiVector3D scl = InterpolateVectorKeys(pChannel->mScalingKeys, pChannel->mNumScalingKeys, time);
-        outPose.scale = Vec3{scl.x, scl.y, scl.z};
-    }
-}
+} // anonymous
 
 static std::vector<const aiNodeAnim*> MapChannelsToBones(const aiAnimation* pAnim,
                                                          const ModelSkeleton& skel,
@@ -9446,43 +9476,29 @@ static std::vector<const aiNodeAnim*> MapChannelsToBones(const aiAnimation* pAni
     return vChannels;
 }
 
-static unsigned int ComputeKeyframeCount(const std::vector<const aiNodeAnim*>& vChannels)
+static void BuildKeyframePoses(const ModelSkeleton& skeleton, const std::vector<const aiNodeAnim*>& vChannels,
+                               const SAnimationRange& range, double ticksPerSecond, ModelAnimation& outAnimation)
 {
-    unsigned int frames = 0;
-    for (const aiNodeAnim* channel : vChannels)
+    const double seconds = std::clamp((range.m_End - range.m_Start) / ticksPerSecond, 0.0, MAX_ANIMATION_SECONDS);
+    outAnimation.duration = static_cast<float>(seconds);
+    outAnimation.keyframeCount = static_cast<int>(std::ceil(seconds * ANIMATION_FRAME_RATE - 1e-4)) + 1;
+    outAnimation.frameRate = seconds > 0.0
+        ? static_cast<float>(static_cast<double>(outAnimation.keyframeCount - 1) / seconds)
+        : ANIMATION_FRAME_RATE;
+    outAnimation.keyframePoses = new ModelAnimPose[outAnimation.keyframeCount];
+    for (int frame = 0; frame < outAnimation.keyframeCount; ++frame)
     {
-        if (channel == nullptr)
-            continue;
-        frames = std::max(frames, channel->mNumPositionKeys);
-        frames = std::max(frames, channel->mNumRotationKeys);
-        frames = std::max(frames, channel->mNumScalingKeys);
-    }
-    return frames;
-}
-
-static void BuildKeyframePoses(const ModelSkeleton& skel, const std::vector<const aiNodeAnim*>& vChannels,
-                               ModelAnimation& dst)
-{
-    dst.keyframePoses = new ModelAnimPose[dst.keyframeCount];
-    for (int f = 0; f < dst.keyframeCount; ++f)
-    {
-        dst.keyframePoses[f] = new Transform[dst.boneCount];
-        for (unsigned int b = 0; b < dst.boneCount; ++b)
+        const double time = std::min(range.m_Start + frame * ticksPerSecond / outAnimation.frameRate, range.m_End);
+        Transform* pPose = new Transform[skeleton.boneCount];
+        std::copy(skeleton.bindPose, skeleton.bindPose + skeleton.boneCount, pPose);
+        for (unsigned int bone = 0; bone < skeleton.boneCount; ++bone)
         {
-            dst.keyframePoses[f][b] = skel.bindPose[b];
+            if (vChannels[bone] != nullptr)
+            {
+                SampleBoneChannel(*vChannels[bone], time, pPose[bone]);
+            }
         }
-    }
-
-    for (unsigned int b = 0; b < skel.boneCount; ++b)
-    {
-        const aiNodeAnim* pChannel = vChannels[b];
-        if (pChannel == nullptr)
-            continue;
-
-        for (int f = 0; f < dst.keyframeCount; ++f)
-        {
-            SampleBoneChannel(pChannel, f, dst.keyframeCount, dst.keyframePoses[f][b]);
-        }
+        outAnimation.keyframePoses[frame] = pPose;
     }
 }
 
@@ -9494,10 +9510,8 @@ ModelAnimation* LoadModelAnimations(const char* pFileName, int* pAnimCount)
         return nullptr;
 
     Assimp::Importer importer;
-    const aiScene* pScene = importer.ReadFile(
-        pFileName,
-        aiProcess_Triangulate | aiProcess_GenNormals | aiProcess_PopulateArmatureData);
-    if (!pScene || (pScene->mFlags & AI_SCENE_FLAGS_INCOMPLETE) != 0 || !pScene->mRootNode)
+    const aiScene* pScene = qcReadModelScene(importer, pFileName, 0);
+    if (!pScene || !pScene->mRootNode)
     {
         TraceLog(LogLevel::Error, "MODEL", TextFormat("[Anim] Failed to load animations from %s: %s", pFileName, importer.GetErrorString()));
         return nullptr;
@@ -9531,12 +9545,16 @@ ModelAnimation* LoadModelAnimations(const char* pFileName, int* pAnimCount)
         }
 
         const std::vector<const aiNodeAnim*> vChannels = MapChannelsToBones(pAnim, skel, pScene->mRootNode);
-        const unsigned int frames = ComputeKeyframeCount(vChannels);
-        if (frames == 0)
+        const SAnimationRange range = FindAnimationRange(vChannels);
+        if (!range.m_HasKeys)
+        {
             continue;
+        }
 
-        dst.keyframeCount = static_cast<int>(frames);
-        BuildKeyframePoses(skel, vChannels, dst);
+        dst.bones = new BoneInfo[skel.boneCount];
+        std::copy(skel.bones, skel.bones + skel.boneCount, dst.bones);
+        const double ticksPerSecond = pAnim->mTicksPerSecond > 0.0 ? pAnim->mTicksPerSecond : DEFAULT_TICKS_PER_SECOND;
+        BuildKeyframePoses(skel, vChannels, range, ticksPerSecond, dst);
     }
 
     delete[] skel.bones;
@@ -9563,6 +9581,8 @@ void UnloadModelAnimations(ModelAnimation* pAnimations, int animCount)
             delete[] anim.keyframePoses;
             anim.keyframePoses = nullptr;
         }
+        delete[] anim.bones;
+        anim.bones = nullptr;
         anim.keyframeCount = 0;
     }
     delete[] pAnimations;
@@ -9577,14 +9597,6 @@ bool IsModelAnimationValid(Model model, ModelAnimation anim)
     return true;
 }
 
-static int WrapFrameIndex(float frame, int keyframeCount)
-{
-    int wrapped = static_cast<int>(frame) % keyframeCount;
-    if (wrapped < 0)
-        wrapped += keyframeCount;
-    return wrapped;
-}
-
 static void ApplySkinningToAllMeshes(Model& model)
 {
     if (model.meshes == nullptr)
@@ -9592,44 +9604,192 @@ static void ApplySkinningToAllMeshes(Model& model)
     for (int meshIndex = 0; meshIndex < model.meshCount; ++meshIndex)
     {
         Mesh& mesh = model.meshes[meshIndex];
-        ApplySkinningToMesh(model, mesh);
-        if (mesh.vaoId != 0)
-            UpdateMeshBuffer(mesh, 0, mesh.vertices,
+        if (ApplySkinningToMesh(model, mesh) && mesh.tangents != nullptr)
+        {
+            UpdateMeshBuffer(mesh, MESH_BUFFER_TANGENTS, mesh.tangents,
                              mesh.vertexCount * 3 * static_cast<int>(sizeof(float)), 0);
+        }
     }
+}
+
+void UpdateModelPose(Model model, const Transform* pPose, int boneCount)
+{
+    if (pPose == nullptr || boneCount <= 0 || model.skeleton.bones == nullptr || model.boneMatrices == nullptr ||
+        static_cast<unsigned int>(boneCount) != model.skeleton.boneCount)
+    {
+        return;
+    }
+    const std::vector<Mat4> vGlobals = BuildGlobalTransforms(model.skeleton, pPose);
+    std::copy(vGlobals.begin(), vGlobals.end(), model.boneMatrices);
+    ApplySkinningToAllMeshes(model);
 }
 
 void UpdateModelAnimation(Model model, ModelAnimation anim, float frame)
 {
-    if (anim.boneCount == 0 || anim.keyframeCount <= 0 || anim.keyframePoses == nullptr)
+    if (!IsModelAnimationValid(model, anim))
+    {
         return;
+    }
 
-    std::vector<Transform> vLocals = EvaluateAnimationPose(anim, frame);
-    const int f0 = WrapFrameIndex(frame, anim.keyframeCount);
-    ApplyPoseToModel(model, model.skeleton, vLocals, anim, f0);
-    ApplySkinningToAllMeshes(model);
+    const std::vector<Transform> vLocals = EvaluateAnimationPose(anim, frame);
+    UpdateModelPose(model, vLocals.data(), static_cast<int>(vLocals.size()));
 }
 
 void UpdateModelAnimationEx(Model model, ModelAnimation animA, float frameA,
                             ModelAnimation animB, float frameB, float blend)
 {
-    if (animA.boneCount == 0 || animA.keyframeCount <= 0 || animA.keyframePoses == nullptr)
-        return;
-
-    const float b = Clamp(blend, 0.0f, 1.0f);
-    std::vector<Transform> vLocals = EvaluateAnimationPose(animA, frameA);
-
-    const bool canBlendWithB = (animB.boneCount == animA.boneCount) && animB.keyframeCount > 0 && animB.keyframePoses != nullptr && b > 0.0f;
-    if (canBlendWithB)
+    if (!IsModelAnimationValid(model, animA))
     {
-        std::vector<Transform> vLocalsB = EvaluateAnimationPose(animB, frameB);
-        for (unsigned int i = 0; i < vLocals.size(); ++i)
+        return;
+    }
+
+    std::vector<Transform> vLocals = EvaluateAnimationPose(animA, frameA);
+    const float amount = Clamp(blend, 0.0f, 1.0f);
+    if (amount > 0.0f && IsModelAnimationValid(model, animB))
+    {
+        const std::vector<Transform> vLocalsB = EvaluateAnimationPose(animB, frameB);
+        for (size_t i = 0; i < vLocals.size(); ++i)
         {
-            vLocals[i] = TransformLerp(vLocals[i], vLocalsB[i], b);
+            vLocals[i] = TransformLerp(vLocals[i], vLocalsB[i], amount);
+        }
+    }
+    UpdateModelPose(model, vLocals.data(), static_cast<int>(vLocals.size()));
+}
+
+namespace
+{
+    bool IsNodeAnimated(const aiScene& scene, const aiNode* pNode)
+    {
+        for (const aiNode* pCurrent = pNode; pCurrent != nullptr; pCurrent = pCurrent->mParent)
+        {
+            for (unsigned int i = 0; i < scene.mNumAnimations; ++i)
+            {
+                const aiAnimation& animation = *scene.mAnimations[i];
+                for (unsigned int channel = 0; channel < animation.mNumChannels; ++channel)
+                {
+                    if (animation.mChannels[channel]->mNodeName == pCurrent->mName)
+                    {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    int FindMeshNode(const std::vector<aiNode*>& vNodes, unsigned int meshIndex)
+    {
+        for (size_t i = 0; i < vNodes.size(); ++i)
+        {
+            const aiNode& node = *vNodes[i];
+            const std::span<const unsigned int> meshes(node.mMeshes, node.mNumMeshes);
+            if (std::find(meshes.begin(), meshes.end(), meshIndex) != meshes.end())
+            {
+                return static_cast<int>(i);
+            }
+        }
+        return -1;
+    }
+
+    void BindMeshToNode(Mesh& mesh, int node, unsigned int boneCount)
+    {
+        if (mesh.vertexCount <= 0 || mesh.boneIndices == nullptr || mesh.boneWeights == nullptr)
+        {
+            return;
+        }
+        qcSetMeshBoneOffset(mesh, static_cast<unsigned int>(node), boneCount, aiMatrix4x4());
+        for (size_t vertex = 0; vertex < static_cast<size_t>(mesh.vertexCount); ++vertex)
+        {
+            mesh.boneIndices[vertex * 4u] = static_cast<unsigned char>(node);
+            mesh.boneWeights[vertex * 4u] = 1.0f;
         }
     }
 
-    const int f0 = WrapFrameIndex(frameA, animA.keyframeCount);
-    ApplyPoseToModel(model, model.skeleton, vLocals, animA, f0);
-    ApplySkinningToAllMeshes(model);
+    void BakeMeshTransform(Mesh& mesh, const Mat4& transform)
+    {
+        for (int vertex = 0; vertex < mesh.vertexCount; ++vertex)
+        {
+            WriteStream(mesh.vertices, vertex, TransformPosition(transform, ReadStream(mesh.vertices, vertex)));
+            if (mesh.normals != nullptr)
+            {
+                WriteStream(mesh.normals, vertex, TransformDirection(transform, ReadStream(mesh.normals, vertex)));
+            }
+            if (mesh.tangents != nullptr)
+            {
+                WriteStream(mesh.tangents, vertex, TransformDirection(transform, ReadStream(mesh.tangents, vertex)));
+            }
+        }
+        if (mesh.vertices != nullptr && mesh.tangents != nullptr)
+        {
+            UpdateMeshBuffer(mesh, MESH_BUFFER_TANGENTS, mesh.tangents,
+                             mesh.vertexCount * 3 * static_cast<int>(sizeof(float)), 0);
+        }
+    }
+
+    bool IsFbxFile(const char* pFilePath)
+    {
+        std::string extension = std::filesystem::path(pFilePath != nullptr ? pFilePath : "").extension().string();
+        std::transform(extension.begin(), extension.end(), extension.begin(),
+                       [](unsigned char character)
+                       {
+                           return static_cast<char>(std::tolower(character));
+                       });
+        return extension == ".fbx";
+    }
+} // anonymous
+
+const aiScene* qcReadModelScene(Assimp::Importer& importer, const char* pFilePath, unsigned int flags)
+{
+    if (IsFbxFile(pFilePath))
+    {
+        importer.SetPropertyBool(AI_CONFIG_IMPORT_FBX_PRESERVE_PIVOTS, false);
+        importer.SetPropertyBool(AI_CONFIG_FBX_CONVERT_TO_M, true);
+        flags |= aiProcess_GlobalScale;
+    }
+    return importer.ReadFile(pFilePath, flags);
+}
+
+void qcApplyModelBindPose(const aiScene* pScene, const char* pFilePath, Model& model)
+{
+    if (pScene == nullptr || model.meshes == nullptr || model.skeleton.boneCount == 0)
+    {
+        return;
+    }
+    std::vector<aiNode*> vNodes;
+    CollectSceneNodes(pScene->mRootNode, vNodes);
+    const std::vector<Mat4> vGlobals = BuildGlobalTransforms(model.skeleton, model.skeleton.bindPose);
+    const bool bakesNodes = IsFbxFile(pFilePath);
+    bool isSkinned = false;
+    for (int i = 0; i < model.meshCount; ++i)
+    {
+        Mesh& mesh = model.meshes[i];
+        if (mesh.boneOffsets == nullptr)
+        {
+            const int node = FindMeshNode(vNodes, static_cast<unsigned int>(i));
+            const bool isAnimated = node >= 0 && IsNodeAnimated(*pScene, vNodes[static_cast<size_t>(node)]);
+            if (isAnimated && node <= MAX_BONE_INDEX)
+            {
+                BindMeshToNode(mesh, node, model.skeleton.boneCount);
+            }
+            else if (node >= 0 && bakesNodes)
+            {
+                BakeMeshTransform(mesh, vGlobals[static_cast<size_t>(node)]);
+            }
+        }
+        isSkinned = isSkinned || mesh.boneOffsets != nullptr;
+    }
+    if (isSkinned)
+    {
+        UpdateModelPose(model, model.skeleton.bindPose, static_cast<int>(model.skeleton.boneCount));
+    }
+}
+
+void qcFreeMeshBindPose(Mesh& mesh)
+{
+    delete[] mesh.bindVertices;
+    mesh.bindVertices = nullptr;
+    delete[] mesh.bindNormals;
+    mesh.bindNormals = nullptr;
+    delete[] mesh.bindTangents;
+    mesh.bindTangents = nullptr;
 }
