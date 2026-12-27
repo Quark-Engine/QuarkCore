@@ -75,11 +75,19 @@ namespace qci
 
     static constexpr size_t VK_MAX_VERTICES_PER_FRAME = VK_MAX_BATCH_VERTICES * 16;
     static constexpr size_t VK_MAX_INDICES_PER_FRAME = VK_MAX_BATCH_INDICES * 16;
-    static constexpr VkDeviceSize VK_3D_UNIFORM_FRAME_STRIDE = 16384;
+    static constexpr VkDeviceSize VK_3D_UNIFORM_FRAME_STRIDE = 32768;
+    static constexpr VkDeviceSize VK_3D_SHADOW_OFFSET = 512;
     static constexpr VkDeviceSize VK_3D_LIGHT_OFFSET = 1024;
-    static constexpr VkDeviceSize VK_3D_LIGHT_STRIDE = 512;
-    static constexpr size_t VK_3D_VIEW_COUNT = (VK_3D_UNIFORM_FRAME_STRIDE - VK_3D_LIGHT_OFFSET) / VK_3D_LIGHT_STRIDE;
+    static constexpr VkDeviceSize VK_3D_VIEW_STRIDE = 1024;
+    static constexpr size_t VK_3D_VIEW_COUNT = (VK_3D_UNIFORM_FRAME_STRIDE - VK_3D_LIGHT_OFFSET) / VK_3D_VIEW_STRIDE;
     static constexpr size_t VK_MAX_INSTANCES_PER_FRAME = 32768;
+
+    struct SFrameView3D
+    {
+        Vec3 m_Position;
+        uint32_t m_ShadowRevision = 0;
+        std::array<float, 128> m_aShadowMatrices{};
+    };
 
     struct VkInstanceTransformData
     {
@@ -641,6 +649,7 @@ namespace qci
         };
 
         uint32_t GetViewIndex();
+        void StoreShadowMatrix(size_t matrixIndex, const void* pData);
         std::vector<Vk3DVertex>& GetActive3DTriangleVertices();
         const std::vector<Vk3DVertex>& GetActive3DTriangleVertices() const;
         std::vector<uint32_t>& GetActive3DTriangleIndices();
@@ -728,6 +737,7 @@ namespace qci
         void* m_p3DDummyBaseMapped = nullptr;
         void* m_p3DDummyMapped = nullptr;
         std::array<float, 128> m_aShadowMatrixData{};
+        uint32_t m_ShadowMatrixRevision = 0;
         VkBuffer m_3DInstanceBuffer = VK_NULL_HANDLE;
         VmaAllocation m_3DInstanceAllocation = VK_NULL_HANDLE;
         void* m_p3DInstanceMapped = nullptr;
@@ -786,8 +796,8 @@ namespace qci
         std::vector<VkFramePass> m_vFramePasses;
         std::vector<Vk3DVertex> m_vFrameTriangleVertices3D;
         std::vector<Vk3DVertex> m_vFrameLineVertices3D;
-        std::vector<Vec3> m_vViewPositions;
-        std::vector<Vec3> m_vFrameViewPositions;
+        std::vector<SFrameView3D> m_vViews;
+        std::vector<SFrameView3D> m_vFrameViews;
         std::vector<Vk3DDrawItem> m_vFrame3DDrawItems;
         uint32_t m_Frame3DShaderProgramId = 0;
 

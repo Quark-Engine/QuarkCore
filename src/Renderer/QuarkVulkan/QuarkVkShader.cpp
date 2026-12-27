@@ -491,6 +491,20 @@ namespace qci
         Write3DShaderUniform(shaderId, locIndex, &value, sizeof(int));
     }
 
+    void QuarkVkRenderer::StoreShadowMatrix(size_t matrixIndex, const void* pData)
+    {
+        constexpr size_t MATRIX_BYTES = sizeof(float) * 16;
+        float* pStored = m_aShadowMatrixData.data() + matrixIndex * 16;
+        if (std::memcmp(pStored, pData, MATRIX_BYTES) == 0)
+        {
+            return;
+        }
+        std::memcpy(pStored, pData, MATRIX_BYTES);
+        std::memcpy(static_cast<char*>(m_p3DDummyMapped) + VK_3D_SHADOW_OFFSET + matrixIndex * MATRIX_BYTES, pData,
+                    MATRIX_BYTES);
+        ++m_ShadowMatrixRevision;
+    }
+
     void QuarkVkRenderer::Write3DShaderUniform(uint32_t shaderId, int locIndex, const void* pData, size_t bytes)
     {
         if (shaderId == 0 || locIndex < 0 || pData == nullptr || bytes == 0 || m_p3DDummyMapped == nullptr)
@@ -523,16 +537,12 @@ namespace qci
         int index = -1;
         if (indexOf("lightViews", index) && index >= 0 && index < 4 && bytes >= sizeof(float) * 16)
         {
-            std::memcpy(m_aShadowMatrixData.data() + static_cast<size_t>(index) * 16, pData, sizeof(float) * 16);
-            std::memcpy(static_cast<char*>(m_p3DDummyMapped) + 512 + static_cast<size_t>(index) * 64,
-                        pData, sizeof(float) * 16);
+            StoreShadowMatrix(static_cast<size_t>(index), pData);
             return;
         }
         if (indexOf("lightProjections", index) && index >= 0 && index < 4 && bytes >= sizeof(float) * 16)
         {
-            std::memcpy(m_aShadowMatrixData.data() + static_cast<size_t>(index + 4) * 16, pData, sizeof(float) * 16);
-            std::memcpy(static_cast<char*>(m_p3DDummyMapped) + 512 + static_cast<size_t>(index + 4) * 64,
-                        pData, sizeof(float) * 16);
+            StoreShadowMatrix(static_cast<size_t>(index) + 4, pData);
             return;
         }
 

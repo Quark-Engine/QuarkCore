@@ -138,19 +138,20 @@ namespace qci
 
     uint32_t QuarkVkRenderer::GetViewIndex()
     {
-        for (size_t index = m_vViewPositions.size(); index > 0; --index)
+        for (size_t index = m_vViews.size(); index > 0; --index)
         {
-            const Vec3& position = m_vViewPositions[index - 1];
-            if (position.x == m_ViewPos.x && position.y == m_ViewPos.y && position.z == m_ViewPos.z)
+            const SFrameView3D& view = m_vViews[index - 1];
+            if (view.m_ShadowRevision == m_ShadowMatrixRevision && view.m_Position.x == m_ViewPos.x &&
+                view.m_Position.y == m_ViewPos.y && view.m_Position.z == m_ViewPos.z)
             {
                 return static_cast<uint32_t>(index - 1);
             }
         }
-        if (m_vViewPositions.size() < VK_3D_VIEW_COUNT)
+        if (m_vViews.size() < VK_3D_VIEW_COUNT)
         {
-            m_vViewPositions.push_back(m_ViewPos);
+            m_vViews.push_back({ m_ViewPos, m_ShadowMatrixRevision, m_aShadowMatrixData });
         }
-        return static_cast<uint32_t>(m_vViewPositions.size() - 1);
+        return static_cast<uint32_t>(m_vViews.size() - 1);
     }
 
     void QuarkVkRenderer::BeginMode3D(const Camera3D& camera)

@@ -480,8 +480,8 @@ namespace qci
         m_Main3DBatch.m_vTriangleIndices.clear();
         m_Main3DBatch.m_vLineVertices.clear();
         m_Main3DBatch.m_vDrawItems.clear();
-        m_vFrameViewPositions.swap(m_vViewPositions);
-        m_vViewPositions.clear();
+        m_vFrameViews.swap(m_vViews);
+        m_vViews.clear();
 
         if (!UploadFrameGeometry(m_CurrentFrame))
         {
@@ -2430,8 +2430,8 @@ namespace qci
             static_cast<VkDeviceSize>(m_CurrentFrame) * VK_3D_UNIFORM_FRAME_STRIDE);
         const auto getUniformOffsets = [frameUniformOffset](uint32_t viewIndex)
         {
-            const uint32_t lightOffset = frameUniformOffset + viewIndex * static_cast<uint32_t>(VK_3D_LIGHT_STRIDE);
-            return std::array<uint32_t, 3>{ frameUniformOffset, frameUniformOffset, lightOffset };
+            const uint32_t viewOffset = frameUniformOffset + viewIndex * static_cast<uint32_t>(VK_3D_VIEW_STRIDE);
+            return std::array<uint32_t, 3>{ frameUniformOffset, viewOffset, viewOffset };
         };
         const std::array<uint32_t, 3> aFrameUniformOffsets = getUniformOffsets(0);
         const VkDescriptorSet whiteDescriptorSet = m_White3DDescriptorSet;
@@ -2482,16 +2482,19 @@ namespace qci
                 std::memcpy(pLightData + base + 14, &typeValue, sizeof(int));
                 pLightData[base + 15] = light.m_SpotAngle;
             }
-            for (size_t viewIndex = 0; viewIndex < std::max<size_t>(m_vFrameViewPositions.size(), 1); ++viewIndex)
+            for (size_t viewIndex = 0; viewIndex < std::max<size_t>(m_vFrameViews.size(), 1); ++viewIndex)
             {
-                if (viewIndex < m_vFrameViewPositions.size())
+                char* pViewData = static_cast<char*>(m_p3DDummyMapped) + viewIndex * VK_3D_VIEW_STRIDE;
+                if (viewIndex < m_vFrameViews.size())
                 {
-                    pLightData[8] = m_vFrameViewPositions[viewIndex].x;
-                    pLightData[9] = m_vFrameViewPositions[viewIndex].y;
-                    pLightData[10] = m_vFrameViewPositions[viewIndex].z;
+                    const SFrameView3D& view = m_vFrameViews[viewIndex];
+                    pLightData[8] = view.m_Position.x;
+                    pLightData[9] = view.m_Position.y;
+                    pLightData[10] = view.m_Position.z;
+                    std::memcpy(pViewData + VK_3D_SHADOW_OFFSET, view.m_aShadowMatrices.data(),
+                                sizeof(view.m_aShadowMatrices));
                 }
-                std::memcpy(static_cast<char*>(m_p3DDummyMapped) + VK_3D_LIGHT_OFFSET + viewIndex * VK_3D_LIGHT_STRIDE,
-                            aLightData.data(), sizeof(aLightData));
+                std::memcpy(pViewData + VK_3D_LIGHT_OFFSET, aLightData.data(), sizeof(aLightData));
             }
         }
 
