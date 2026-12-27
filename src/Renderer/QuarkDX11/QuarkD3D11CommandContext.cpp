@@ -76,7 +76,11 @@ namespace qci
         const uint32_t workerCount = (m_pThreadPool && m_pThreadPool->WorkerCount() > 1)
                                          ? m_pThreadPool->WorkerCount()
                                          : 0u;
-        if (workerCount > 1 && pNativeDevice)
+        D3D11_FEATURE_DATA_THREADING threading{};
+        const bool hasDriverCommandLists = pNativeDevice &&
+            SUCCEEDED(pNativeDevice->CheckFeatureSupport(D3D11_FEATURE_THREADING, &threading, sizeof(threading))) &&
+            threading.DriverCommandLists;
+        if (workerCount > 1 && hasDriverCommandLists)
         {
             m_vWorkers.resize(workerCount);
             bool allSucceeded = true;
@@ -428,6 +432,16 @@ namespace qci
         if (!m_vBatchDrawItems.empty())
         {
             Flush2DBatch();
+        }
+
+        if (!useGpuInstancing)
+        {
+            const size_t drawBytes = pBatchedConstantData ? singleConstantBytes : shaderOverride.m_ConstantDataSize;
+            const size_t neededBytes = (drawBytes + CONSTANT_BUFFER_ALIGNMENT) * instanceCount;
+            if (m_vQueued3DConstants.size() + neededBytes > RING_CONSTANT_BUFFER_BYTES)
+            {
+                Flush3DBatch();
+            }
         }
 
         Queued3DDraw draw{};

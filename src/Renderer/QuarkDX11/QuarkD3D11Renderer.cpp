@@ -4414,6 +4414,10 @@ namespace qci
         }
 
         const ShaderUniformInfo& info = program.m_vUniformInfos[static_cast<size_t>(locIndex)];
+        if (info.m_IsVirtual)
+        {
+            return;
+        }
         const size_t totalBytes = static_cast<size_t>(count) * elementBytes;
 
         EnsureConstantCapacity(program, static_cast<size_t>(info.m_Offset) + totalBytes);
@@ -4670,8 +4674,7 @@ namespace qci
 
         ShaderUniformInfo info{};
         info.m_Name = pUniformName;
-        info.m_Offset = AlignTo16(static_cast<UINT>(pProgram->m_vConstantStaging.size()));
-        info.m_Size = sizeof(float) * 4;
+        info.m_IsVirtual = true;
         pProgram->m_vUniformInfos.push_back(std::move(info));
 
         const int location = static_cast<int>(pProgram->m_vUniformInfos.size()) - 1;

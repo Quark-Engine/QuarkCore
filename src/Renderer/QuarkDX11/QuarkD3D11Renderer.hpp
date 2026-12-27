@@ -324,6 +324,7 @@ namespace qci
             std::string m_Name;
             uint32_t m_Offset = 0;
             uint32_t m_Size = 0;
+            bool m_IsVirtual = false;
         };
 
         struct ShaderProgramData
