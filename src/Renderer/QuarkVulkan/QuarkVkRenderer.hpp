@@ -606,6 +606,8 @@ namespace qci
         void BuildCombinedFrameGeometry();
         bool UploadFrameGeometry(uint32_t frameIndex);
 
+        void AppendDrawItem(std::vector<VkDrawItem>& vDrawItems, VkDescriptorSet ds, uint32_t firstIndex,
+                            uint32_t indexCount);
         void AppendQuadToBatch(std::vector<VkBatchVertex>& vVertices,
                                std::vector<uint32_t>& vIndices,
                                std::vector<VkDrawItem>& vDrawItems,

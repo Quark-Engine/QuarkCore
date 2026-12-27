@@ -143,6 +143,7 @@ namespace qci
 
     private:
         static constexpr UINT BATCH_MAX_VERTICES = 8192 * 4;
+        static constexpr UINT BATCH_MAX_INDICES = BATCH_MAX_VERTICES * 3 / 2;
         static constexpr size_t MAX_3D_BUFFER_BYTES = 8 * 1024 * 1024;
         static constexpr size_t MAX_WORKER_CONSTANT_BUFFER_BYTES = 65536;
         static constexpr size_t RING_CONSTANT_BUFFER_BYTES = 4 * 1024 * 1024;
@@ -254,6 +255,8 @@ namespace qci
         Microsoft::WRL::ComPtr<ID3D11Buffer> m_BatchIndexBuffer;
         Microsoft::WRL::ComPtr<ID3D11Texture2D> m_WhiteTexture;
         Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> m_WhiteShaderResource;
+        size_t m_BatchVertexCursor = BATCH_MAX_VERTICES;
+        size_t m_BatchIndexCursor = 0;
         std::vector<BatchVertex> m_vBatchVertices;
         std::vector<uint32_t> m_vBatchIndices;
         std::vector<DrawItem> m_vBatchDrawItems;

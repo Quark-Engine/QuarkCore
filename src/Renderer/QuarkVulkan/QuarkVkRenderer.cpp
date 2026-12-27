@@ -2348,6 +2348,12 @@ namespace qci
         vIndices.push_back(base + 3);
         vIndices.push_back(base + 0);
 
+        AppendDrawItem(vDrawItems, ds, firstIndex, 6);
+    }
+
+    void QuarkVkRenderer::AppendDrawItem(std::vector<VkDrawItem>& vDrawItems, VkDescriptorSet ds, uint32_t firstIndex,
+                                         uint32_t indexCount)
+    {
         const VkShaderPushConstants shaderPushConstants = CurrentShaderPushConstants();
         if (!vDrawItems.empty() &&
             vDrawItems.back().m_DescriptorSet == ds &&
@@ -2368,14 +2374,14 @@ namespace qci
                 0 &&
             vDrawItems.back().m_FirstIndex + vDrawItems.back().m_IndexCount == firstIndex)
         {
-            vDrawItems.back().m_IndexCount += 6;
+            vDrawItems.back().m_IndexCount += indexCount;
         }
         else
         {
-            vDrawItems.push_back({0, m_VkShaderCompiler.CurrentProgramId(), ds, firstIndex, 6,
-                                 m_DrawingDebugOverlay, m_VkPipeline.GetBlendMode(), m_ScissorEnabled,
-                                 m_ScissorRect, m_StencilReference, m_StencilCompareMask, m_StencilWriteMask,
-                                 m_StencilColorWrite, m_SoftClip, shaderPushConstants});
+            vDrawItems.push_back({ 0, m_VkShaderCompiler.CurrentProgramId(), ds, firstIndex, indexCount,
+                                   m_DrawingDebugOverlay, m_VkPipeline.GetBlendMode(), m_ScissorEnabled, m_ScissorRect,
+                                   m_StencilReference, m_StencilCompareMask, m_StencilWriteMask, m_StencilColorWrite,
+                                   m_SoftClip, shaderPushConstants });
         }
     }
 

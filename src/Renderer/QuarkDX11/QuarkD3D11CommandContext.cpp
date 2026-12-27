@@ -41,7 +41,7 @@ namespace qci
         }
         {
             D3D11_BUFFER_DESC description{};
-            description.ByteWidth = BATCH_MAX_VERTICES * 3 / 2 * sizeof(uint32_t);
+            description.ByteWidth = BATCH_MAX_INDICES * sizeof(uint32_t);
             description.Usage = D3D11_USAGE_DYNAMIC;
             description.BindFlags = D3D11_BIND_INDEX_BUFFER;
             description.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
@@ -1430,9 +1430,20 @@ namespace qci
             vertex.m_Y = 1.0f - vertex.m_Y / m_ActiveHeight * 2.0f;
         }
 
+        const bool wrapped = m_BatchVertexCursor + m_vBatchVertices.size() > BATCH_MAX_VERTICES ||
+            m_BatchIndexCursor + m_vBatchIndices.size() > BATCH_MAX_INDICES;
+        const D3D11_MAP mapType = wrapped ? D3D11_MAP_WRITE_DISCARD : D3D11_MAP_WRITE_NO_OVERWRITE;
+        if (wrapped)
+        {
+            m_BatchVertexCursor = 0;
+            m_BatchIndexCursor = 0;
+        }
+        const size_t firstVertex = m_BatchVertexCursor;
+        const size_t firstIndex = m_BatchIndexCursor;
+        m_BatchVertexCursor = BATCH_MAX_VERTICES;
+
         D3D11_MAPPED_SUBRESOURCE mapped{};
-        HRESULT result = m_pContext->Map(m_BatchVertexBuffer.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0,
-                                         &mapped);
+        HRESULT result = m_pContext->Map(m_BatchVertexBuffer.Get(), 0, mapType, 0, &mapped);
         if (FAILED(result))
         {
             m_vBatchVertices.clear();
@@ -1440,10 +1451,11 @@ namespace qci
             m_vBatchDrawItems.clear();
             return;
         }
-        std::memcpy(mapped.pData, m_vBatchVertices.data(), m_vBatchVertices.size() * sizeof(BatchVertex));
+        std::memcpy(static_cast<BatchVertex*>(mapped.pData) + firstVertex, m_vBatchVertices.data(),
+                    m_vBatchVertices.size() * sizeof(BatchVertex));
         m_pContext->Unmap(m_BatchVertexBuffer.Get(), 0);
 
-        result = m_pContext->Map(m_BatchIndexBuffer.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped);
+        result = m_pContext->Map(m_BatchIndexBuffer.Get(), 0, mapType, 0, &mapped);
         if (FAILED(result))
         {
             m_vBatchVertices.clear();
@@ -1451,8 +1463,11 @@ namespace qci
             m_vBatchDrawItems.clear();
             return;
         }
-        std::memcpy(mapped.pData, m_vBatchIndices.data(), m_vBatchIndices.size() * sizeof(uint32_t));
+        std::memcpy(static_cast<uint32_t*>(mapped.pData) + firstIndex, m_vBatchIndices.data(),
+                    m_vBatchIndices.size() * sizeof(uint32_t));
         m_pContext->Unmap(m_BatchIndexBuffer.Get(), 0);
+        m_BatchVertexCursor = firstVertex + m_vBatchVertices.size();
+        m_BatchIndexCursor = firstIndex + m_vBatchIndices.size();
 
         m_pPipeline->BindBatch(m_pContext, m_BatchVertexBuffer.Get(), m_BatchIndexBuffer.Get());
         if (m_pActiveBlendState)
@@ -1474,7 +1489,8 @@ namespace qci
                 m_pContext->PSSetSamplers(0, 1, &pSampler);
                 pBoundSRV = pSrv;
             }
-            m_pContext->DrawIndexed(item.m_IndexCount, item.m_IndexStart, 0);
+            m_pContext->DrawIndexed(item.m_IndexCount, static_cast<UINT>(firstIndex + item.m_IndexStart),
+                                    static_cast<INT>(firstVertex));
             RecordDebugRenderDraw(item.m_IndexCount);
         }
 
@@ -1536,6 +1552,7 @@ namespace qci
             vertex.m_Y = 1.0f - vertex.m_Y / targetHeight * 2.0f;
         }
 
+        m_BatchVertexCursor = BATCH_MAX_VERTICES;
         const size_t vertexCount = std::min<size_t>(m_vOverlayVertices.size(), BATCH_MAX_VERTICES);
         D3D11_MAPPED_SUBRESOURCE mapped{};
         HRESULT result = m_pContext->Map(m_BatchVertexBuffer.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped);
@@ -1549,7 +1566,7 @@ namespace qci
         std::memcpy(mapped.pData, m_vOverlayVertices.data(), vertexCount * sizeof(BatchVertex));
         m_pContext->Unmap(m_BatchVertexBuffer.Get(), 0);
 
-        const size_t indexCount = std::min<size_t>(m_vOverlayIndices.size(), BATCH_MAX_VERTICES * 3);
+        const size_t indexCount = std::min<size_t>(m_vOverlayIndices.size(), BATCH_MAX_INDICES);
         result = m_pContext->Map(m_BatchIndexBuffer.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped);
         if (FAILED(result))
         {
