@@ -406,6 +406,7 @@ namespace qci
         {
             return m_Height;
         }
+        SRenderStats GetPendingStats() const override;
         void SetTargetFPS(int fps) override;
         bool SetVSync(bool enabled) override;
         float GetFrameTime() const override

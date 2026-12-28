@@ -451,6 +451,48 @@ namespace qci
         m_Drawing = true;
     }
 
+    SRenderStats QuarkVkRenderer::GetPendingStats() const
+    {
+        SRenderStats stats;
+        const auto fnAdd = [&stats](std::uint64_t vertexCount)
+        {
+            if (vertexCount > 0)
+            {
+                ++stats.m_DrawCalls;
+                stats.m_Vertices += vertexCount;
+            }
+        };
+        const auto fnAddItems2D = [&fnAdd](const std::vector<VkDrawItem>& vItems)
+        {
+            for (const VkDrawItem& item : vItems)
+            {
+                fnAdd(item.m_DescriptorSet != VK_NULL_HANDLE ? item.m_IndexCount : 0);
+            }
+        };
+        const auto fnAddItems3D =
+            [&fnAdd](const std::vector<Vk3DDrawItem>& vItems, size_t triangleVertexCount, size_t lineVertexCount)
+        {
+            size_t itemVertexCount = 0;
+            for (const Vk3DDrawItem& item : vItems)
+            {
+                const std::uint64_t vertexCount = item.m_Indexed ? item.m_IndexCount : item.m_VertexCount;
+                fnAdd(vertexCount * std::max(item.m_InstanceCount, 1u));
+                itemVertexCount += item.m_GpuMesh ? 0 : item.m_VertexCount;
+            }
+            fnAdd(triangleVertexCount > itemVertexCount ? triangleVertexCount - itemVertexCount : 0);
+            fnAdd(lineVertexCount);
+        };
+        for (const auto& [id, target] : m_RenderTargets)
+        {
+            fnAddItems2D(target.m_vDrawItems);
+            fnAddItems3D(target.m_vDrawItems3D, target.m_vTriangleVertices3D.size(), target.m_vLineVertices3D.size());
+        }
+        fnAddItems2D(m_vBatchDrawItems);
+        fnAddItems3D(m_Main3DBatch.m_vDrawItems, m_Main3DBatch.m_vTriangleVertices.size(),
+                     m_Main3DBatch.m_vLineVertices.size());
+        return stats;
+    }
+
     void QuarkVkRenderer::EndDrawing()
     {
         if (!m_Drawing || !m_Device || m_VkSwapChain.Get() == VK_NULL_HANDLE)
@@ -3002,7 +3044,8 @@ namespace qci
                                 vkCmdDrawIndexed(secCmd, item.m_IndexCount, 1, item.m_FirstIndex,
                                                  static_cast<int32_t>(item.m_FirstVertex), 0);
                             }
-                            RecordDebugRenderDraw(item.m_IndexCount);
+                            RecordDebugRenderDraw(static_cast<std::uint64_t>(item.m_IndexCount) *
+                                                  std::max(item.m_InstanceCount, 1u));
                         }
                         else
                         {

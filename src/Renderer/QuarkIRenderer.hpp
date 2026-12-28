@@ -33,6 +33,10 @@ namespace qci
 
         virtual void BeginDrawing() = 0;
         virtual void EndDrawing() = 0;
+        virtual SRenderStats GetPendingStats() const
+        {
+            return {};
+        }
 
         virtual void ClearBackground(Color color) = 0;
 

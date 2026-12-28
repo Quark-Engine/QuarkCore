@@ -2509,6 +2509,21 @@ QCAPI void BeginDrawing();
  */
 QCAPI void EnableDebugInterface(bool enabled = true);
 /**
+ * @brief Work submitted to the renderer since the last BeginDrawing() call.
+ */
+struct SRenderStats
+{
+    std::uint64_t m_DrawCalls = 0;
+    std::uint64_t m_Vertices = 0;
+};
+/**
+ * @brief Get the draw calls and vertices submitted since the last BeginDrawing() call.
+ *
+ * Take the difference of two results to measure one part of a frame.
+ * @return The counters of the frame that is being drawn.
+ */
+QCAPI SRenderStats GetRenderStats();
+/**
  * @brief End drawing and present the frame.
  *
  * @return true on success.

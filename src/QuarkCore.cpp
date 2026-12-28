@@ -3940,6 +3940,16 @@ void BeginDrawing()
     gRenderer.BeginDrawing();
 }
 
+SRenderStats GetRenderStats()
+{
+    SRenderStats stats = g_pRenderer ? gRenderer.GetPendingStats() : SRenderStats{};
+    stats.m_DrawCalls +=
+        std::atomic_ref<std::uint64_t>(gCurrentDebugRenderStats.m_Calls).load(std::memory_order_relaxed);
+    stats.m_Vertices +=
+        std::atomic_ref<std::uint64_t>(gCurrentDebugRenderStats.m_Vertices).load(std::memory_order_relaxed);
+    return stats;
+}
+
 void EnableDebugInterface(bool enabled)
 {
     gDebugInterfaceEnabled = enabled;

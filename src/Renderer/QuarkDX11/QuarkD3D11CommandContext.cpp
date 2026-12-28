@@ -1484,9 +1484,7 @@ namespace qci
                                                                   : m_WhiteShaderResource.Get();
             if (pSrv != pBoundSRV)
             {
-                m_pContext->PSSetShaderResources(0, 1, &pSrv);
-                ID3D11SamplerState* pSampler = m_pPipeline->Sampler(pSrv);
-                m_pContext->PSSetSamplers(0, 1, &pSampler);
+                m_pPipeline->BindBatchTexture(m_pContext, pSrv);
                 pBoundSRV = pSrv;
             }
             m_pContext->DrawIndexed(item.m_IndexCount, static_cast<UINT>(firstIndex + item.m_IndexStart),
@@ -1587,9 +1585,7 @@ namespace qci
                                                                   : m_WhiteShaderResource.Get();
             if (pSrv != pBoundSRV)
             {
-                m_pContext->PSSetShaderResources(0, 1, &pSrv);
-                ID3D11SamplerState* pSampler = m_pPipeline->Sampler(pSrv);
-                m_pContext->PSSetSamplers(0, 1, &pSampler);
+                m_pPipeline->BindBatchTexture(m_pContext, pSrv);
                 pBoundSRV = pSrv;
             }
             m_pContext->DrawIndexed(item.m_IndexCount, item.m_IndexStart, 0);

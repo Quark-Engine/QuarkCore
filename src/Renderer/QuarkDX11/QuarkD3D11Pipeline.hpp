@@ -39,6 +39,7 @@ namespace qci
                            ID3D11ShaderResourceView* pNormalResource) const;
         void BindBatch(ID3D11DeviceContext* pContext, ID3D11Buffer* pVertexBuffer,
                        ID3D11Buffer* pIndexBuffer) const;
+        void BindBatchTexture(ID3D11DeviceContext* pContext, ID3D11ShaderResourceView* pShaderResource) const;
         void SetBackfaceCulling(bool enabled)
         {
             m_BackfaceCullingEnabled = enabled;

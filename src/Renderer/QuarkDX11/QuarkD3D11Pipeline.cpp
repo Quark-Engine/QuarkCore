@@ -492,6 +492,15 @@ namespace qci
         pContext->OMSetBlendState(m_BlendState.Get(), aBlendFactor, 0xFFFFFFFF);
     }
 
+    void D3D11Pipeline::BindBatchTexture(ID3D11DeviceContext* pContext, ID3D11ShaderResourceView* pShaderResource) const
+    {
+        ID3D11SamplerState* pSampler = Sampler(pShaderResource);
+        pContext->PSSetShader(nullptr, nullptr, 0);
+        pContext->PSSetShader(m_TexturedPixelShader.Get(), nullptr, 0);
+        pContext->PSSetShaderResources(0, 1, &pShaderResource);
+        pContext->PSSetSamplers(0, 1, &pSampler);
+    }
+
     void D3D11Pipeline::Bind3D(ID3D11DeviceContext* pContext) const
     {
         const UINT stride = sizeof(float) * 16;
