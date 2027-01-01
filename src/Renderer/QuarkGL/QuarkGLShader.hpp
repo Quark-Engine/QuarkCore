@@ -13,6 +13,7 @@ namespace qci
         QuarkGLShader() = default;
 
         static GLuint CompileGLShader(GLenum type, const char* pSource);
+        static void SetSource(GLuint shader, const char* pSource);
         static GLuint CreateDefaultProgram();
         static void BindProgram(GLuint program);
         static void UnbindProgram();

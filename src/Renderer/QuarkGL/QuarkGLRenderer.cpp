@@ -997,9 +997,7 @@ namespace qci
         if (!pBuf)
             return Image{};
 
-        glBindTexture(GL_TEXTURE_2D, t.m_Id);
-        glGetTexImage(GL_TEXTURE_2D, 0, GL_RGBA, GL_UNSIGNED_BYTE, pBuf);
-        glBindTexture(GL_TEXTURE_2D, 0);
+        QuarkGLTexture::ReadTexturePixels(t.m_Id, t.m_Width, t.m_Height, pBuf);
 
         FlipRowsRgba(pBuf, t.m_Width, t.m_Height);
 
@@ -2314,11 +2312,11 @@ namespace qci
     GLuint QuarkGLRenderer::Compile3DShader()
     {
         GLuint vs = glCreateShader(GL_VERTEX_SHADER);
-        glShaderSource(vs, 1, &VS_3D, nullptr);
+        QuarkGLShader::SetSource(vs, VS_3D);
         glCompileShader(vs);
 
         GLuint fs = glCreateShader(GL_FRAGMENT_SHADER);
-        glShaderSource(fs, 1, &FS_3D, nullptr);
+        QuarkGLShader::SetSource(fs, FS_3D);
         glCompileShader(fs);
 
         GLuint p = glCreateProgram();

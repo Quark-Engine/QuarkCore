@@ -29,6 +29,11 @@ namespace qci
         {
             throw std::runtime_error("Failed to initialize GLAD for OpenGL ES");
         }
+        if (GLVersion.major > 3 || (GLVersion.major == 3 && GLVersion.minor >= 1))
+        {
+            glad_glGetTexLevelParameteriv =
+                reinterpret_cast<PFNGLGETTEXLEVELPARAMETERIVPROC>(SDL_GL_GetProcAddress("glGetTexLevelParameteriv"));
+        }
 #else
         if (!gladLoadGLLoader((GLADloadproc)SDL_GL_GetProcAddress))
         {

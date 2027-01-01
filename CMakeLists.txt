@@ -16,6 +16,11 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 option(QC_BUILD_EXAMPLES "Build QuarkCore examples" ON)
 
+if(ANDROID)
+    include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/QuarkCoreAndroid.cmake")
+    return()
+endif()
+
 set(CMAKE_SKIP_BUILD_RPATH FALSE)
 set(CMAKE_BUILD_WITH_INSTALL_RPATH TRUE)
 set(CMAKE_INSTALL_RPATH_USE_LINK_PATH TRUE)

@@ -57,10 +57,40 @@ namespace qci
         }
     )";
 
+    void QuarkGLShader::SetSource(GLuint shader, const char* pSource)
+    {
+#if defined(QC_ENABLE_GLES)
+        static constexpr const char* GLES_HEADER = "#version 300 es\n"
+                                                   "precision highp float;\n"
+                                                   "precision highp int;\n"
+                                                   "precision highp sampler2D;\n"
+                                                   "precision highp samplerCube;\n"
+                                                   "precision highp sampler2DShadow;\n"
+                                                   "precision highp sampler3D;\n"
+                                                   "precision highp sampler2DArray;\n";
+        const std::string source = pSource ? pSource : "";
+        std::string converted;
+        const size_t versionPos = source.find("#version");
+        if (versionPos == std::string::npos)
+        {
+            converted = GLES_HEADER + source;
+        }
+        else
+        {
+            const size_t lineEnd = source.find('\n', versionPos);
+            converted = GLES_HEADER + (lineEnd == std::string::npos ? std::string() : source.substr(lineEnd + 1));
+        }
+        const char* pConverted = converted.c_str();
+        glShaderSource(shader, 1, &pConverted, nullptr);
+#else
+        glShaderSource(shader, 1, &pSource, nullptr);
+#endif
+    }
+
     GLuint QuarkGLShader::CompileGLShader(GLenum type, const char* pSource)
     {
         GLuint shader = glCreateShader(type);
-        glShaderSource(shader, 1, &pSource, nullptr);
+        SetSource(shader, pSource);
         glCompileShader(shader);
 
         GLint ok = 0;
@@ -70,9 +100,7 @@ namespace qci
             char aLog[1024] = {};
             glGetShaderInfoLog(shader, sizeof(aLog), nullptr, aLog);
             glDeleteShader(shader);
-            TraceLog(LogLevel::Error, "SHADER"
-                                      "[OpenGL] Shader compile error: %s",
-                     aLog);
+            TraceLog(LogLevel::Error, "SHADER", TextFormat("[OpenGL] Shader compile error: %s", aLog));
             throw std::runtime_error(std::string("Shader compile: ") + aLog);
         }
 

@@ -2,6 +2,8 @@
 #include "QuarkInternal.hpp"
 #include "Renderer/QuarkIRenderer.hpp"
 
+#include <algorithm>
+
 static int ToQuarkGamepadButton(SDL_GamepadButton button)
 {
     switch (button)
@@ -44,10 +46,112 @@ static int ToQuarkGamepadButton(SDL_GamepadButton button)
 extern qci::IRenderer* g_pRenderer;
 extern int g_LastKeyPressed;
 extern KeyboardKey g_ExitKey;
-
 namespace
 {
     NativeEventCallback s_pfnNativeEventCallback = nullptr;
+
+    Vec2 FingerToWindow(const SDL_TouchFingerEvent& finger)
+    {
+        int width = 0;
+        int height = 0;
+        if (g_Win.m_pWindow != nullptr)
+        {
+            SDL_GetWindowSize(g_Win.m_pWindow, &width, &height);
+        }
+        return Vec2{ (finger.x * static_cast<float>(width) + g_MouseOffset.x) * g_MouseScale.x,
+                     (finger.y * static_cast<float>(height) + g_MouseOffset.y) * g_MouseScale.y };
+    }
+
+    int NextTouchId()
+    {
+        int id = 0;
+        while (std::any_of(g_Win.m_vTouches.begin(), g_Win.m_vTouches.end(),
+                           [id](const STouchState& touch)
+                           {
+                               return touch.m_Point.m_Id == id;
+                           }))
+        {
+            ++id;
+        }
+        return id;
+    }
+
+    STouchState* FindTouch(SDL_FingerID fingerId)
+    {
+        const auto found = std::find_if(g_Win.m_vTouches.begin(), g_Win.m_vTouches.end(),
+                                        [fingerId](const STouchState& touch)
+                                        {
+                                            return touch.m_FingerId == fingerId;
+                                        });
+        return found == g_Win.m_vTouches.end() ? nullptr : &*found;
+    }
+
+    void BeginTouchFrame()
+    {
+        std::erase_if(g_Win.m_vTouches,
+                      [](const STouchState& touch)
+                      {
+                          return touch.m_Point.m_Phase == TOUCH_PHASE_ENDED ||
+                              touch.m_Point.m_Phase == TOUCH_PHASE_CANCELED;
+                      });
+        for (STouchState& touch : g_Win.m_vTouches)
+        {
+            touch.m_Point.m_Phase = touch.m_EndPending ? touch.m_EndPhase : TOUCH_PHASE_STATIONARY;
+            touch.m_Point.m_Delta = Vec2{};
+            touch.m_EndPending = false;
+        }
+    }
+
+    void HandleTouchEvent(const SDL_Event& event)
+    {
+        const SDL_TouchFingerEvent& finger = event.tfinger;
+        const Vec2 position = FingerToWindow(finger);
+        STouchState* pTouch = FindTouch(finger.fingerID);
+        if (event.type == SDL_EVENT_FINGER_DOWN)
+        {
+            if (pTouch == nullptr)
+            {
+                STouchState touch;
+                touch.m_FingerId = finger.fingerID;
+                touch.m_Point.m_Id = NextTouchId();
+                touch.m_Point.m_StartPosition = position;
+                g_Win.m_vTouches.push_back(touch);
+                pTouch = &g_Win.m_vTouches.back();
+            }
+            pTouch->m_Point.m_Phase = TOUCH_PHASE_BEGAN;
+        }
+        if (pTouch == nullptr)
+        {
+            return;
+        }
+
+        STouchPoint& point = pTouch->m_Point;
+        if (event.type != SDL_EVENT_FINGER_DOWN)
+        {
+            point.m_Delta.x += position.x - point.m_Position.x;
+            point.m_Delta.y += position.y - point.m_Position.y;
+        }
+        point.m_Position = position;
+        point.m_Pressure = finger.pressure;
+        if (event.type == SDL_EVENT_FINGER_MOTION && point.m_Phase == TOUCH_PHASE_STATIONARY)
+        {
+            point.m_Phase = TOUCH_PHASE_MOVED;
+        }
+        else if (event.type == SDL_EVENT_FINGER_UP || event.type == SDL_EVENT_FINGER_CANCELED)
+        {
+            const ETouchPointPhase endPhase =
+                event.type == SDL_EVENT_FINGER_UP ? TOUCH_PHASE_ENDED : TOUCH_PHASE_CANCELED;
+            if (point.m_Phase == TOUCH_PHASE_BEGAN)
+            {
+                pTouch->m_EndPending = true;
+                pTouch->m_EndPhase = endPhase;
+            }
+            else
+            {
+                point.m_Phase = endPhase;
+            }
+        }
+    }
 } // anonymous
 
 void PumpInput()
@@ -68,6 +172,7 @@ void PumpInput()
         aButtons.fill(false);
     }
     g_Win.m_LastGamepadButtonPressed = -1;
+    BeginTouchFrame();
 
     SDL_Event event;
     while (SDL_PollEvent(&event))
@@ -100,6 +205,11 @@ void PumpInput()
         if (event.type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED && g_pRenderer != nullptr)
         {
             g_pRenderer->RefreshViewport();
+        }
+        if (event.type == SDL_EVENT_FINGER_DOWN || event.type == SDL_EVENT_FINGER_MOTION ||
+            event.type == SDL_EVENT_FINGER_UP || event.type == SDL_EVENT_FINGER_CANCELED)
+        {
+            HandleTouchEvent(event);
         }
         if (event.type == SDL_EVENT_MOUSE_WHEEL)
         {

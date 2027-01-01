@@ -463,8 +463,8 @@ NetworkRequestHandle* SendHttpRequestAsync(const HttpRequest* pRequest)
         handle->m_State.store(NETWORK_REQUEST_FAILED, std::memory_order_release);
     }
 #else
-    handle->error = "HTTP networking is unavailable on this platform build.";
-    handle->state.store(NETWORK_REQUEST_FAILED, std::memory_order_release);
+    handle->m_Error = "HTTP networking is unavailable on this platform build.";
+    handle->m_State.store(NETWORK_REQUEST_FAILED, std::memory_order_release);
 #endif
 
     return handle.release();

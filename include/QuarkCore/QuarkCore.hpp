@@ -530,6 +530,31 @@ typedef enum
     GESTURE_PINCH_OUT = 512,
 } Gesture;
 
+/**
+ * @brief Stage of a touch point during the current frame.
+ */
+enum ETouchPointPhase
+{
+    TOUCH_PHASE_BEGAN = 0,
+    TOUCH_PHASE_MOVED,
+    TOUCH_PHASE_STATIONARY,
+    TOUCH_PHASE_ENDED,
+    TOUCH_PHASE_CANCELED
+};
+
+/**
+ * @brief State of one finger on a touch screen.
+ */
+struct STouchPoint
+{
+    int m_Id = -1;
+    Vec2 m_Position{};
+    Vec2 m_Delta{};
+    Vec2 m_StartPosition{};
+    ETouchPointPhase m_Phase = TOUCH_PHASE_BEGAN;
+    float m_Pressure = 0.0f;
+};
+
 typedef enum
 {
     CAMERA_CUSTOM = 0,
@@ -1824,6 +1849,17 @@ QCAPI int GetTouchPointId(int index);
  * @return Active touch point count.
  */
 QCAPI int GetTouchPointCount(void);
+/**
+ * @brief Get a touch point, including fingers that were lifted this frame.
+ * @param index Touch point index, from 0 to GetTouchPointCount() - 1.
+ * @return Touch point state, or a point with id -1 when the index is out of range.
+ */
+QCAPI STouchPoint GetTouchPoint(int index);
+/**
+ * @brief Check whether a touch screen is connected.
+ * @return true if at least one touch device is available.
+ */
+QCAPI bool IsTouchAvailable(void);
 /**
  * @brief Enable the selected gesture types.
  * @param flags Bitmask of gesture types to enable.

@@ -63,6 +63,10 @@
 
 #include <unordered_map>
 
+#if defined(__ANDROID__)
+#include <android/log.h>
+#endif
+
 #ifdef PlaySound
 #undef PlaySound
 #endif
@@ -83,36 +87,34 @@ static void CopyFixedString(char* pDst, size_t dstSize, const char* pSrc)
 }
 
 #if defined(QC_ENABLE_OPENGL)
-QuarkGLRenderer gGLRenderer;
+QuarkGLRenderer g_GLRenderer;
 #endif
 #if defined(QC_ENABLE_VULKAN)
-QuarkVkRenderer gVkRenderer;
+QuarkVkRenderer g_VkRenderer;
 #endif
 #if defined(QC_ENABLE_D3D11)
-QuarkD3D11Renderer gD3D11Renderer;
+QuarkD3D11Renderer g_D3D11Renderer;
 #endif
 #if defined(QC_ENABLE_D3D12)
-CD3D12Renderer gD3D12Renderer;
+CD3D12Renderer g_D3D12Renderer;
 #endif
 qci::IRenderer* g_pRenderer = nullptr;
-RendererType gCurrentBackend = RendererType::Auto;
-bool gVulkanLibraryLoaded = false;
-int gRequestedMSAASamples = 1;
+RendererType g_CurrentBackend = RendererType::Auto;
+bool g_VulkanLibraryLoaded = false;
+int g_RequestedMSAASamples = 1;
 int g_RequestedGpuPreference = GPU_PREFERENCE_DISPLAY;
 TextureFilter g_TextureFilter = TEXTURE_FILTER_BILINEAR;
-std::array<std::array<float, SDL_GAMEPAD_AXIS_COUNT>, 16> gGamepadDeadZones{};
+std::array<std::array<float, SDL_GAMEPAD_AXIS_COUNT>, 16> g_aaGamepadDeadZones{};
 
-#define gRenderer (*g_pRenderer)
-
-int gTextLineSpacing = 0;
+int g_TextLineSpacing = 0;
 static TraceLogCallback s_pfnTraceLogCallback = nullptr;
 
 WindowState g_Win;
 int g_LastKeyPressed = 0;
 KeyboardKey g_ExitKey = KEY_ESCAPE;
-Vec2 gMouseOffset{};
-Vec2 gMouseScale{1.0f, 1.0f};
-bool gCursorHidden = false;
+Vec2 g_MouseOffset{};
+Vec2 g_MouseScale{ 1.0f, 1.0f };
+bool g_CursorHidden = false;
 
 struct DebugRenderStats
 {
@@ -120,16 +122,37 @@ struct DebugRenderStats
     std::uint64_t m_Calls = 0;
 };
 
-DebugRenderStats gCurrentDebugRenderStats;
-DebugRenderStats gPreviousDebugRenderStats;
-bool gDebugInterfaceEnabled = false;
+DebugRenderStats g_CurrentDebugRenderStats;
+DebugRenderStats g_PreviousDebugRenderStats;
+bool g_DebugInterfaceEnabled = false;
+
+namespace
+{
+    void AddRelaxed(std::uint64_t& counter, std::uint64_t amount)
+    {
+#if defined(__cpp_lib_atomic_ref)
+        std::atomic_ref<std::uint64_t>(counter).fetch_add(amount, std::memory_order_relaxed);
+#else
+        __atomic_fetch_add(&counter, amount, __ATOMIC_RELAXED);
+#endif
+    }
+
+    std::uint64_t LoadRelaxed(std::uint64_t& counter)
+    {
+#if defined(__cpp_lib_atomic_ref)
+        return std::atomic_ref<std::uint64_t>(counter).load(std::memory_order_relaxed);
+#else
+        return __atomic_load_n(&counter, __ATOMIC_RELAXED);
+#endif
+    }
+} // anonymous
 
 namespace qci
 {
     void RecordDebugRenderDraw(std::uint64_t vertexCount)
     {
-        std::atomic_ref<std::uint64_t>(gCurrentDebugRenderStats.m_Vertices).fetch_add(vertexCount, std::memory_order_relaxed);
-        std::atomic_ref<std::uint64_t>(gCurrentDebugRenderStats.m_Calls).fetch_add(1, std::memory_order_relaxed);
+        AddRelaxed(g_CurrentDebugRenderStats.m_Vertices, vertexCount);
+        AddRelaxed(g_CurrentDebugRenderStats.m_Calls, 1);
     }
 } // qci
 
@@ -153,23 +176,23 @@ struct rAudioBuffer
     std::vector<AudioCallback> m_vProcessors;
 };
 
-ALCdevice* gAudioDevice = nullptr;
-ALCcontext* gAudioContext = nullptr;
-float gMasterVolume = 1.0f;
-int gAudioStreamBufferSizeDefault = 4096;
-std::vector<AudioCallback> gAudioMixedProcessors;
-LoadFileDataCallback gLoadFileDataCallback = nullptr;
-SaveFileDataCallback gSaveFileDataCallback = nullptr;
-LoadFileTextCallback gLoadFileTextCallback = nullptr;
-SaveFileTextCallback gSaveFileTextCallback = nullptr;
-AutomationEventList* gAutomationEventList = nullptr;
-AutomationEventList gDefaultAutomationEventList{};
-int gAutomationBaseFrame = 0;
-bool gAutomationRecording = false;
-bool gVrStereoEnabled = false;
-VrStereoConfig gCurrentVrStereoConfig{};
-Texture2D gShapesTexture{};
-Rectangle gShapesTextureRect{};
+ALCdevice* g_pAudioDevice = nullptr;
+ALCcontext* g_pAudioContext = nullptr;
+float g_MasterVolume = 1.0f;
+int g_AudioStreamBufferSizeDefault = 4096;
+std::vector<AudioCallback> g_vAudioMixedProcessors;
+LoadFileDataCallback g_pfnLoadFileDataCallback = nullptr;
+SaveFileDataCallback g_pfnSaveFileDataCallback = nullptr;
+LoadFileTextCallback g_pfnLoadFileTextCallback = nullptr;
+SaveFileTextCallback g_pfnSaveFileTextCallback = nullptr;
+AutomationEventList* g_pAutomationEventList = nullptr;
+AutomationEventList g_DefaultAutomationEventList{};
+int g_AutomationBaseFrame = 0;
+bool g_AutomationRecording = false;
+bool g_VrStereoEnabled = false;
+VrStereoConfig g_CurrentVrStereoConfig{};
+Texture2D g_ShapesTexture{};
+Rectangle g_ShapesTextureRect{};
 
 const char* ToString(LogLevel level)
 {
@@ -266,13 +289,13 @@ static bool InitD3D11Backend(int width, int height, const char* pTitle)
         pixelH = height;
     }
 
-    g_pRenderer = &gD3D11Renderer;
-    gD3D11Renderer.SetGpuPreference(g_RequestedGpuPreference);
-    gRenderer.Init(g_Win.m_pWindow, pixelW, pixelH);
-    gRenderer.SetTargetFPS(g_Win.m_TargetFps);
+    g_pRenderer = &g_D3D11Renderer;
+    g_D3D11Renderer.SetGpuPreference(g_RequestedGpuPreference);
+    g_pRenderer->Init(g_Win.m_pWindow, pixelW, pixelH);
+    g_pRenderer->SetTargetFPS(g_Win.m_TargetFps);
     if (g_Win.m_VsyncSet)
-        gRenderer.SetVSync(g_Win.m_Vsync);
-    gCurrentBackend = RendererType::D3D11;
+        g_pRenderer->SetVSync(g_Win.m_Vsync);
+    g_CurrentBackend = RendererType::D3D11;
     g_Win.m_PendingConfigFlags = 0u;
     return true;
 }
@@ -297,13 +320,13 @@ static bool InitD3D12Backend(int width, int height, const char* pTitle)
         pixelH = height;
     }
 
-    g_pRenderer = &gD3D12Renderer;
-    gD3D12Renderer.SetGpuPreference(g_RequestedGpuPreference);
-    gRenderer.Init(g_Win.m_pWindow, pixelW, pixelH);
-    gRenderer.SetTargetFPS(g_Win.m_TargetFps);
+    g_pRenderer = &g_D3D12Renderer;
+    g_D3D12Renderer.SetGpuPreference(g_RequestedGpuPreference);
+    g_pRenderer->Init(g_Win.m_pWindow, pixelW, pixelH);
+    g_pRenderer->SetTargetFPS(g_Win.m_TargetFps);
     if (g_Win.m_VsyncSet)
-        gRenderer.SetVSync(g_Win.m_Vsync);
-    gCurrentBackend = RendererType::D3D12;
+        g_pRenderer->SetVSync(g_Win.m_Vsync);
+    g_CurrentBackend = RendererType::D3D12;
     g_Win.m_PendingConfigFlags = 0u;
     return true;
 }
@@ -320,7 +343,14 @@ void WriteLog(LogLevel level, const char* pType, const std::string& message)
         << '[' << pType << "] "
         << message;
     const std::string formattedMessage = logMessage.str();
+#if defined(__ANDROID__)
+    const int priority = level >= LogLevel::Error ? ANDROID_LOG_ERROR
+        : level == LogLevel::Warn                 ? ANDROID_LOG_WARN
+                                                  : ANDROID_LOG_INFO;
+    __android_log_write(priority, "QuarkEngine", formattedMessage.c_str());
+#else
     std::cout << formattedMessage << '\n';
+#endif
     if (s_pfnTraceLogCallback != nullptr)
     {
         s_pfnTraceLogCallback(level, formattedMessage.c_str());
@@ -347,9 +377,7 @@ void UpdateInputState()
 {
     float mx = 0.f, my = 0.f;
     const SDL_MouseButtonFlags ms = SDL_GetMouseState(&mx, &my);
-    g_Win.m_MousePosition = Vec2{
-        (mx + gMouseOffset.x) * gMouseScale.x,
-        (my + gMouseOffset.y) * gMouseScale.y};
+    g_Win.m_MousePosition = Vec2{ (mx + g_MouseOffset.x) * g_MouseScale.x, (my + g_MouseOffset.y) * g_MouseScale.y };
     g_Win.m_aMouseButtons[MOUSE_BUTTON_LEFT] = (ms & SDL_BUTTON_LMASK) != 0;
     g_Win.m_aMouseButtons[MOUSE_BUTTON_RIGHT] = (ms & SDL_BUTTON_RMASK) != 0;
     g_Win.m_aMouseButtons[MOUSE_BUTTON_MIDDLE] = (ms & SDL_BUTTON_MMASK) != 0;
@@ -382,15 +410,15 @@ static void CleanupBackendInitFailure()
         g_Win.m_pWindow = nullptr;
     }
 
-    if (gVulkanLibraryLoaded)
+    if (g_VulkanLibraryLoaded)
     {
 #if defined(QC_ENABLE_VULKAN)
         SDL_Vulkan_UnloadLibrary();
 #endif
-        gVulkanLibraryLoaded = false;
+        g_VulkanLibraryLoaded = false;
     }
 
-    gCurrentBackend = RendererType::Auto;
+    g_CurrentBackend = RendererType::Auto;
 }
 
 #if defined(QC_ENABLE_OPENGL)
@@ -408,8 +436,8 @@ static bool InitOpenGLBackend(int width, int height, const char* pTitle)
     SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
     SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 24);
     SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE, 8);
-    SDL_GL_SetAttribute(SDL_GL_MULTISAMPLEBUFFERS, gRequestedMSAASamples > 1 ? 1 : 0);
-    SDL_GL_SetAttribute(SDL_GL_MULTISAMPLESAMPLES, gRequestedMSAASamples > 1 ? gRequestedMSAASamples : 0);
+    SDL_GL_SetAttribute(SDL_GL_MULTISAMPLEBUFFERS, g_RequestedMSAASamples > 1 ? 1 : 0);
+    SDL_GL_SetAttribute(SDL_GL_MULTISAMPLESAMPLES, g_RequestedMSAASamples > 1 ? g_RequestedMSAASamples : 0);
 
     TraceLog(LogLevel::Info, "RENDERER", "Backend selected: OpenGL");
 
@@ -432,8 +460,8 @@ static bool InitOpenGLBackend(int width, int height, const char* pTitle)
         pixelH = height;
     }
 
-    g_pRenderer = &gGLRenderer;
-    gRenderer.Init(g_Win.m_pWindow, pixelW, pixelH);
+    g_pRenderer = &g_GLRenderer;
+    g_pRenderer->Init(g_Win.m_pWindow, pixelW, pixelH);
     g_Win.m_PendingConfigFlags = 0u;
     int sampleBuffers = 0;
     int actualSamples = 0;
@@ -441,19 +469,19 @@ static bool InitOpenGLBackend(int width, int height, const char* pTitle)
         SDL_GL_GetAttribute(SDL_GL_MULTISAMPLESAMPLES, &actualSamples))
     {
         const int effectiveSamples = sampleBuffers > 0 ? actualSamples : 1;
-        if (effectiveSamples != gRequestedMSAASamples)
+        if (effectiveSamples != g_RequestedMSAASamples)
         {
             TraceLog(LogLevel::Warn, "RENDERER",
                      TextFormat("OpenGL requested %d MSAA samples, but the selected pixel format provides %d.",
-                                gRequestedMSAASamples, effectiveSamples));
+                                g_RequestedMSAASamples, effectiveSamples));
         }
     }
-    gRenderer.SetTargetFPS(g_Win.m_TargetFps);
+    g_pRenderer->SetTargetFPS(g_Win.m_TargetFps);
     if (g_Win.m_VsyncSet)
     {
-        gRenderer.SetVSync(g_Win.m_Vsync);
+        g_pRenderer->SetVSync(g_Win.m_Vsync);
     }
-    gCurrentBackend = RendererType::OpenGL;
+    g_CurrentBackend = RendererType::OpenGL;
     return true;
 }
 #endif
@@ -484,10 +512,12 @@ static size_t GetAudioFrameSize(unsigned int sampleSize, unsigned int channels)
 
 static bool EnsureAudioDevice()
 {
-    if (gAudioContext != nullptr)
+    if (g_pAudioContext != nullptr)
+    {
         return true;
+    }
     InitAudioDevice();
-    return gAudioContext != nullptr;
+    return g_pAudioContext != nullptr;
 }
 
 static uint16_t ReadLE16(const unsigned char* p)
@@ -638,15 +668,15 @@ static void DestroyAudioBuffer(rAudioBuffer* pBuffer, bool deleteOpenALBuffer)
 
 void SetMSAASamples(int samples)
 {
-    gRequestedMSAASamples = (samples == 2 || samples == 4 || samples == 8) ? samples : 1;
+    g_RequestedMSAASamples = (samples == 2 || samples == 4 || samples == 8) ? samples : 1;
 #if defined(QC_ENABLE_OPENGL)
-    if (gCurrentBackend == RendererType::OpenGL)
+    if (g_CurrentBackend == RendererType::OpenGL)
     {
         int sampleBuffers = 0;
         int actualSamples = 0;
         if (SDL_GL_GetAttribute(SDL_GL_MULTISAMPLEBUFFERS, &sampleBuffers) &&
             SDL_GL_GetAttribute(SDL_GL_MULTISAMPLESAMPLES, &actualSamples) &&
-            (sampleBuffers > 0 ? actualSamples : 1) != gRequestedMSAASamples)
+            (sampleBuffers > 0 ? actualSamples : 1) != g_RequestedMSAASamples)
         {
             TraceLog(LogLevel::Warn, "RENDERER",
                      "OpenGL MSAA is configured when the window is created; call SetMSAASamples before InitWindow to change it.");
@@ -654,13 +684,13 @@ void SetMSAASamples(int samples)
     }
 #endif
 #if defined(QC_ENABLE_VULKAN)
-    gVkRenderer.SetMSAASamples(gRequestedMSAASamples);
+    g_VkRenderer.SetMSAASamples(g_RequestedMSAASamples);
 #endif
 #if defined(QC_ENABLE_D3D11)
-    gD3D11Renderer.SetMSAASamples(gRequestedMSAASamples);
+    g_D3D11Renderer.SetMSAASamples(g_RequestedMSAASamples);
 #endif
 #if defined(QC_ENABLE_D3D12)
-    gD3D12Renderer.SetMSAASamples(gRequestedMSAASamples);
+    g_D3D12Renderer.SetMSAASamples(g_RequestedMSAASamples);
 #endif
 }
 
@@ -670,35 +700,35 @@ void SetGpuPreference(int preference)
         ? preference
         : GPU_PREFERENCE_DISPLAY;
 #if defined(QC_ENABLE_VULKAN)
-    gVkRenderer.SetGpuPreference(g_RequestedGpuPreference);
+    g_VkRenderer.SetGpuPreference(g_RequestedGpuPreference);
 #endif
 #if defined(QC_ENABLE_D3D11)
-    gD3D11Renderer.SetGpuPreference(g_RequestedGpuPreference);
+    g_D3D11Renderer.SetGpuPreference(g_RequestedGpuPreference);
 #endif
 #if defined(QC_ENABLE_D3D12)
-    gD3D12Renderer.SetGpuPreference(g_RequestedGpuPreference);
+    g_D3D12Renderer.SetGpuPreference(g_RequestedGpuPreference);
 #endif
 }
 
 const char* GetRendererGpuName()
 {
-    switch (gCurrentBackend)
+    switch (g_CurrentBackend)
     {
 #if defined(QC_ENABLE_OPENGL)
     case RendererType::OpenGL:
-        return gGLRenderer.GetGpuName().c_str();
+        return g_GLRenderer.GetGpuName().c_str();
 #endif
 #if defined(QC_ENABLE_VULKAN)
     case RendererType::Vulkan:
-        return gVkRenderer.GetGpuName().c_str();
+        return g_VkRenderer.GetGpuName().c_str();
 #endif
 #if defined(QC_ENABLE_D3D11)
     case RendererType::D3D11:
-        return gD3D11Renderer.GetGpuName().c_str();
+        return g_D3D11Renderer.GetGpuName().c_str();
 #endif
 #if defined(QC_ENABLE_D3D12)
     case RendererType::D3D12:
-        return gD3D12Renderer.GetGpuName().c_str();
+        return g_D3D12Renderer.GetGpuName().c_str();
 #endif
     default:
         return "";
@@ -712,7 +742,7 @@ void SetTextureFilterMode(TextureFilter mode)
 
     if (g_pRenderer)
     {
-        gRenderer.SetTextureFilterMode(mode);
+        g_pRenderer->SetTextureFilterMode(mode);
     }
 }
 
@@ -723,7 +753,7 @@ static bool InitVulkanBackend(int width, int height, const char* pTitle)
 
     if (!SDL_Vulkan_LoadLibrary(nullptr))
         throw std::runtime_error(std::string("SDL_Vulkan_LoadLibrary failed: ") + SDL_GetError());
-    gVulkanLibraryLoaded = true;
+    g_VulkanLibraryLoaded = true;
 
     g_Win.m_pWindow = SDL_CreateWindow(
         pTitle,
@@ -744,17 +774,17 @@ static bool InitVulkanBackend(int width, int height, const char* pTitle)
         pixelH = height;
     }
 
-    g_pRenderer = &gVkRenderer;
-    gVkRenderer.SetGpuPreference(g_RequestedGpuPreference);
-    gVkRenderer.SetMSAASamples(gRequestedMSAASamples);
-    gRenderer.Init(g_Win.m_pWindow, pixelW, pixelH);
+    g_pRenderer = &g_VkRenderer;
+    g_VkRenderer.SetGpuPreference(g_RequestedGpuPreference);
+    g_VkRenderer.SetMSAASamples(g_RequestedMSAASamples);
+    g_pRenderer->Init(g_Win.m_pWindow, pixelW, pixelH);
     g_Win.m_PendingConfigFlags = 0u;
-    gRenderer.SetTargetFPS(g_Win.m_TargetFps);
+    g_pRenderer->SetTargetFPS(g_Win.m_TargetFps);
     if (g_Win.m_VsyncSet)
     {
-        gRenderer.SetVSync(g_Win.m_Vsync);
+        g_pRenderer->SetVSync(g_Win.m_Vsync);
     }
-    gCurrentBackend = RendererType::Vulkan;
+    g_CurrentBackend = RendererType::Vulkan;
     return true;
 }
 #endif
@@ -908,22 +938,22 @@ void CloseWindow()
 {
     if (g_pRenderer)
     {
-        gRenderer.Shutdown();
+        g_pRenderer->Shutdown();
         g_pRenderer = nullptr;
     }
-    if (gVulkanLibraryLoaded)
+    if (g_VulkanLibraryLoaded)
     {
 #if defined(QC_ENABLE_VULKAN)
         SDL_Vulkan_UnloadLibrary();
 #endif
-        gVulkanLibraryLoaded = false;
+        g_VulkanLibraryLoaded = false;
     }
     if (g_Win.m_pWindow)
     {
         SDL_DestroyWindow(g_Win.m_pWindow);
         g_Win.m_pWindow = nullptr;
     }
-    gCurrentBackend = RendererType::Auto;
+    g_CurrentBackend = RendererType::Auto;
     SDL_Quit();
     WriteLog(LogLevel::Info, "WINDOW", "Window closed");
 }
@@ -941,7 +971,7 @@ RendererType GetAutoRendererType(bool fallback)
 
 RendererType GetCurrentBackend()
 {
-    return gCurrentBackend;
+    return g_CurrentBackend;
 }
 
 #if defined(QC_ENABLE_VULKAN)
@@ -951,7 +981,7 @@ static QuarkVkRenderer* GetVulkanRenderer()
     {
         return nullptr;
     }
-    return &gVkRenderer;
+    return &g_VkRenderer;
 }
 
 VkInstance GetVulkanInstance()
@@ -1082,7 +1112,7 @@ static QuarkD3D11Renderer* GetD3D11Renderer()
     {
         return nullptr;
     }
-    return &gD3D11Renderer;
+    return &g_D3D11Renderer;
 }
 
 ID3D11Device* GetD3D11Device()
@@ -1132,7 +1162,7 @@ static CD3D12Renderer* GetD3D12Renderer()
     {
         return nullptr;
     }
-    return &gD3D12Renderer;
+    return &g_D3D12Renderer;
 }
 
 ID3D12Device* GetD3D12Device()
@@ -1225,8 +1255,10 @@ bool WindowShouldClose()
     }
     g_Win.m_InputPolled = false;
 
-    if (g_pRenderer && gRenderer.ShouldClose())
+    if (g_pRenderer && g_pRenderer->ShouldClose())
+    {
         g_Win.m_ShouldClose = true;
+    }
     return g_Win.m_ShouldClose;
 }
 
@@ -1247,18 +1279,18 @@ bool IsWindowReady()
 
 int GetScreenWidth()
 {
-    return g_pRenderer ? gRenderer.GetScreenWidth() : 0;
+    return g_pRenderer ? g_pRenderer->GetScreenWidth() : 0;
 }
 int GetScreenHeight()
 {
-    return g_pRenderer ? gRenderer.GetScreenHeight() : 0;
+    return g_pRenderer ? g_pRenderer->GetScreenHeight() : 0;
 }
 
 void SetTargetFPS(int fps)
 {
     g_Win.m_TargetFps = fps;
     if (g_pRenderer)
-        gRenderer.SetTargetFPS(fps);
+        g_pRenderer->SetTargetFPS(fps);
 }
 
 bool SetVSync(bool enabled)
@@ -1266,13 +1298,13 @@ bool SetVSync(bool enabled)
     g_Win.m_Vsync = enabled;
     g_Win.m_VsyncSet = true;
     if (g_pRenderer)
-        return gRenderer.SetVSync(enabled);
+        return g_pRenderer->SetVSync(enabled);
     return true;
 }
 
 float GetFrameTime()
 {
-    return g_pRenderer ? gRenderer.GetFrameTime() : 0.0f;
+    return g_pRenderer ? g_pRenderer->GetFrameTime() : 0.0f;
 }
 float GetDeltaTime()
 {
@@ -1912,40 +1944,48 @@ const char* GetKeyName(int key)
 
 int GetTouchX(void)
 {
-    return static_cast<int>(GetMousePosition().x);
+    return static_cast<int>(GetTouchPosition(0).x);
 }
 
 int GetTouchY(void)
 {
-    return static_cast<int>(GetMousePosition().y);
+    return static_cast<int>(GetTouchPosition(0).y);
 }
 
 Vec2 GetTouchPosition(int index)
 {
-    if (index == 0)
+    if (g_Win.m_vTouches.empty() && index == 0)
     {
         return GetMousePosition();
     }
-    return Vec2{};
+    return GetTouchPoint(index).m_Position;
 }
 
 int GetTouchPointId(int index)
 {
-    if (index == 0)
-    {
-        return 0;
-    }
-    return -1;
+    return GetTouchPoint(index).m_Id;
 }
 
 int GetTouchPointCount(void)
 {
-    const bool hasTouch =
-        IsMouseButtonDown(MOUSE_BUTTON_LEFT) ||
-        IsMouseButtonDown(MOUSE_BUTTON_RIGHT) ||
-        IsMouseButtonDown(MOUSE_BUTTON_MIDDLE);
+    return static_cast<int>(g_Win.m_vTouches.size());
+}
 
-    return hasTouch ? 1 : 0;
+STouchPoint GetTouchPoint(int index)
+{
+    if (index < 0 || index >= static_cast<int>(g_Win.m_vTouches.size()))
+    {
+        return STouchPoint{};
+    }
+    return g_Win.m_vTouches[static_cast<size_t>(index)].m_Point;
+}
+
+bool IsTouchAvailable(void)
+{
+    int deviceCount = 0;
+    SDL_TouchID* pDevices = SDL_GetTouchDevices(&deviceCount);
+    SDL_free(pDevices);
+    return deviceCount > 0;
 }
 
 void SetGesturesEnabled(unsigned int flags)
@@ -2089,7 +2129,7 @@ void BeginBlendMode(int mode)
 
     if (g_pRenderer)
     {
-        gRenderer.SetBlendMode(mode);
+        g_pRenderer->SetBlendMode(mode);
     }
 }
 
@@ -2099,7 +2139,7 @@ void EndBlendMode(void)
 
     if (g_pRenderer)
     {
-        gRenderer.SetBlendMode(BLEND_ALPHA);
+        g_pRenderer->SetBlendMode(BLEND_ALPHA);
     }
 }
 
@@ -2114,7 +2154,7 @@ void BeginScissorMode(int x, int y, int width, int height)
 
     if (g_pRenderer)
     {
-        gRenderer.BeginScissorMode(x, y, width, height);
+        g_pRenderer->BeginScissorMode(x, y, width, height);
     }
 }
 
@@ -2125,7 +2165,7 @@ void EndScissorMode(void)
 
     if (g_pRenderer)
     {
-        gRenderer.EndScissorMode();
+        g_pRenderer->EndScissorMode();
     }
 }
 
@@ -2133,7 +2173,7 @@ void BeginStencilMode(int reference, int compareMask, int writeMask, bool colorW
 {
     if (g_pRenderer)
     {
-        gRenderer.BeginStencilMode(reference & 0xFF, compareMask & 0xFF, writeMask & 0xFF, colorWrite);
+        g_pRenderer->BeginStencilMode(reference & 0xFF, compareMask & 0xFF, writeMask & 0xFF, colorWrite);
     }
 }
 
@@ -2141,7 +2181,7 @@ void EndStencilMode(void)
 {
     if (g_pRenderer)
     {
-        gRenderer.EndStencilMode();
+        g_pRenderer->EndStencilMode();
     }
 }
 
@@ -2149,7 +2189,7 @@ void BeginSoftClipMode(Rectangle rect, float softnessX, float softnessY)
 {
     if (g_pRenderer)
     {
-        gRenderer.BeginSoftClipMode(rect, std::max(0.0f, softnessX), std::max(0.0f, softnessY));
+        g_pRenderer->BeginSoftClipMode(rect, std::max(0.0f, softnessX), std::max(0.0f, softnessY));
     }
 }
 
@@ -2157,7 +2197,7 @@ void EndSoftClipMode(void)
 {
     if (g_pRenderer)
     {
-        gRenderer.EndSoftClipMode();
+        g_pRenderer->EndSoftClipMode();
     }
 }
 
@@ -2168,7 +2208,7 @@ void SetTextureFilter(Texture2D texture, TextureFilter filter)
         SetTextureFilterMode(filter);
         return;
     }
-    gRenderer.SetTextureFilter(texture.id, filter);
+    g_pRenderer->SetTextureFilter(texture.id, filter);
 }
 
 void SetTextureWrap(Texture2D texture, int wrap)
@@ -2177,33 +2217,37 @@ void SetTextureWrap(Texture2D texture, int wrap)
 
     if (g_pRenderer)
     {
-        gRenderer.SetTextureWrap(texture.id, wrap);
+        g_pRenderer->SetTextureWrap(texture.id, wrap);
     }
 }
 
 void InitAudioDevice(void)
 {
-    if (gAudioContext != nullptr)
+    if (g_pAudioContext != nullptr)
+    {
         return;
+    }
     TraceLog(LogLevel::Info, "AUDIO", "Initializing OpenAL audio device...");
-    gAudioDevice = alcOpenDevice(nullptr);
-    if (!gAudioDevice)
+    g_pAudioDevice = alcOpenDevice(nullptr);
+    if (!g_pAudioDevice)
     {
         TraceLog(LogLevel::Error, "AUDIO", "Failed to open OpenAL device");
         return;
     }
-    gAudioContext = alcCreateContext(gAudioDevice, nullptr);
-    if (!gAudioContext || !alcMakeContextCurrent(gAudioContext))
+    g_pAudioContext = alcCreateContext(g_pAudioDevice, nullptr);
+    if (!g_pAudioContext || !alcMakeContextCurrent(g_pAudioContext))
     {
         TraceLog(LogLevel::Error, "AUDIO", "Failed to create OpenAL context");
-        if (gAudioContext)
-            alcDestroyContext(gAudioContext);
-        alcCloseDevice(gAudioDevice);
-        gAudioContext = nullptr;
-        gAudioDevice = nullptr;
+        if (g_pAudioContext)
+        {
+            alcDestroyContext(g_pAudioContext);
+        }
+        alcCloseDevice(g_pAudioDevice);
+        g_pAudioContext = nullptr;
+        g_pAudioDevice = nullptr;
         return;
     }
-    alListenerf(AL_GAIN, gMasterVolume);
+    alListenerf(AL_GAIN, g_MasterVolume);
     ALenum error = alGetError();
     if (error != AL_NO_ERROR)
     {
@@ -2214,35 +2258,35 @@ void InitAudioDevice(void)
 
 void CloseAudioDevice(void)
 {
-    if (gAudioContext)
+    if (g_pAudioContext)
     {
         TraceLog(LogLevel::Info, "AUDIO", "Closing OpenAL audio context...");
         alcMakeContextCurrent(nullptr);
-        alcDestroyContext(gAudioContext);
-        gAudioContext = nullptr;
+        alcDestroyContext(g_pAudioContext);
+        g_pAudioContext = nullptr;
     }
-    if (gAudioDevice)
+    if (g_pAudioDevice)
     {
-        alcCloseDevice(gAudioDevice);
-        gAudioDevice = nullptr;
+        alcCloseDevice(g_pAudioDevice);
+        g_pAudioDevice = nullptr;
     }
 }
 
 bool IsAudioDeviceReady(void)
 {
-    return gAudioDevice != nullptr && gAudioContext != nullptr;
+    return g_pAudioDevice != nullptr && g_pAudioContext != nullptr;
 }
 
 void SetMasterVolume(float volume)
 {
-    gMasterVolume = std::clamp(volume, 0.0f, 1.0f);
+    g_MasterVolume = std::clamp(volume, 0.0f, 1.0f);
     if (IsAudioDeviceReady())
-        alListenerf(AL_GAIN, gMasterVolume);
+        alListenerf(AL_GAIN, g_MasterVolume);
 }
 
 float GetMasterVolume(void)
 {
-    return gMasterVolume;
+    return g_MasterVolume;
 }
 
 Wave LoadWave(const char* pFileName)
@@ -2700,7 +2744,7 @@ void UpdateAudioStream(AudioStream stream, const void* pData, int frameCount)
         }
     }
 
-    for (AudioCallback processor : gAudioMixedProcessors)
+    for (AudioCallback processor : g_vAudioMixedProcessors)
     {
         if (processor)
         {
@@ -2719,7 +2763,7 @@ void SetAudioStreamBufferSizeDefault(int size)
 {
     if (size > 0)
     {
-        gAudioStreamBufferSizeDefault = size;
+        g_AudioStreamBufferSizeDefault = size;
     }
 }
 
@@ -2754,15 +2798,15 @@ void AttachAudioMixedProcessor(AudioCallback processor)
 {
     if (processor)
     {
-        gAudioMixedProcessors.push_back(processor);
+        g_vAudioMixedProcessors.push_back(processor);
     }
 }
 
 void DetachAudioMixedProcessor(AudioCallback processor)
 {
-    gAudioMixedProcessors.erase(
-        std::remove(gAudioMixedProcessors.begin(), gAudioMixedProcessors.end(), processor),
-        gAudioMixedProcessors.end());
+    g_vAudioMixedProcessors.erase(
+        std::remove(g_vAudioMixedProcessors.begin(), g_vAudioMixedProcessors.end(), processor),
+        g_vAudioMixedProcessors.end());
 }
 
 void SetAudioStreamVolume(AudioStream stream, float volume)
@@ -2882,8 +2926,10 @@ unsigned char* LoadFileData(const char* pFileName, int* pDataSize)
         *pDataSize = 0;
     if (!pFileName)
         return nullptr;
-    if (gLoadFileDataCallback)
-        return gLoadFileDataCallback(pFileName, pDataSize);
+    if (g_pfnLoadFileDataCallback)
+    {
+        return g_pfnLoadFileDataCallback(pFileName, pDataSize);
+    }
     std::ifstream in(pFileName, std::ios::binary | std::ios::ate);
     if (!in)
         return nullptr;
@@ -2915,8 +2961,10 @@ bool SaveFileData(const char* pFileName, const void* pData, int dataSize)
 {
     if (!pFileName || (!pData && dataSize > 0) || dataSize < 0)
         return false;
-    if (gSaveFileDataCallback)
-        return gSaveFileDataCallback(pFileName, const_cast<void*>(pData), dataSize);
+    if (g_pfnSaveFileDataCallback)
+    {
+        return g_pfnSaveFileDataCallback(pFileName, const_cast<void*>(pData), dataSize);
+    }
     std::ofstream out(pFileName, std::ios::binary);
     if (!out)
         return false;
@@ -2949,8 +2997,10 @@ char* LoadFileText(const char* pFileName)
 {
     if (!pFileName)
         return nullptr;
-    if (gLoadFileTextCallback)
-        return gLoadFileTextCallback(pFileName);
+    if (g_pfnLoadFileTextCallback)
+    {
+        return g_pfnLoadFileTextCallback(pFileName);
+    }
     int size = 0;
     unsigned char* pData = LoadFileData(pFileName, &size);
     if (!pData)
@@ -2977,28 +3027,30 @@ bool SaveFileText(const char* pFileName, const char* pText)
 {
     if (!pFileName || !pText)
         return false;
-    if (gSaveFileTextCallback)
-        return gSaveFileTextCallback(pFileName, const_cast<char*>(pText));
+    if (g_pfnSaveFileTextCallback)
+    {
+        return g_pfnSaveFileTextCallback(pFileName, const_cast<char*>(pText));
+    }
     return SaveFileData(pFileName, pText, static_cast<int>(std::strlen(pText)));
 }
 
 void SetLoadFileDataCallback(LoadFileDataCallback callback)
 {
-    gLoadFileDataCallback = callback;
+    g_pfnLoadFileDataCallback = callback;
 }
 
 void SetSaveFileDataCallback(SaveFileDataCallback callback)
 {
-    gSaveFileDataCallback = callback;
+    g_pfnSaveFileDataCallback = callback;
 }
 
 void SetLoadFileTextCallback(LoadFileTextCallback callback)
 {
-    gLoadFileTextCallback = callback;
+    g_pfnLoadFileTextCallback = callback;
 }
 void SetSaveFileTextCallback(SaveFileTextCallback callback)
 {
-    gSaveFileTextCallback = callback;
+    g_pfnSaveFileTextCallback = callback;
 }
 
 AutomationEventList LoadAutomationEventList(const char* pFileName)
@@ -3047,101 +3099,102 @@ bool ExportAutomationEventList(AutomationEventList list, const char* pFileName)
 
 void SetAutomationEventList(AutomationEventList* pList)
 {
-    gAutomationEventList = pList;
+    g_pAutomationEventList = pList;
 }
 
 void SetAutomationEventBaseFrame(int frame)
 {
-    gAutomationBaseFrame = frame;
+    g_AutomationBaseFrame = frame;
 }
 
 void StartAutomationEventRecording(void)
 {
-    gAutomationRecording = true;
+    g_AutomationRecording = true;
 
-    if (gAutomationEventList == nullptr)
+    if (g_pAutomationEventList == nullptr)
     {
-        gAutomationEventList = &gDefaultAutomationEventList;
-        gDefaultAutomationEventList = {};
-        gDefaultAutomationEventList.capacity = 16;
-        gDefaultAutomationEventList.events = static_cast<AutomationEvent*>(
-            MemAlloc(sizeof(AutomationEvent) * gDefaultAutomationEventList.capacity));
+        g_pAutomationEventList = &g_DefaultAutomationEventList;
+        g_DefaultAutomationEventList = {};
+        g_DefaultAutomationEventList.capacity = 16;
+        g_DefaultAutomationEventList.events =
+            static_cast<AutomationEvent*>(MemAlloc(sizeof(AutomationEvent) * g_DefaultAutomationEventList.capacity));
     }
 
-    gAutomationBaseFrame = 0;
-    gAutomationEventList->count = 0;
+    g_AutomationBaseFrame = 0;
+    g_pAutomationEventList->count = 0;
 }
 
 void StopAutomationEventRecording(void)
 {
-    gAutomationRecording = false;
+    g_AutomationRecording = false;
 
-    if (gAutomationEventList == &gDefaultAutomationEventList && gAutomationEventList->events != nullptr)
+    if (g_pAutomationEventList == &g_DefaultAutomationEventList && g_pAutomationEventList->events != nullptr)
     {
-        gAutomationEventList->capacity = gAutomationEventList->count;
+        g_pAutomationEventList->capacity = g_pAutomationEventList->count;
     }
 }
 
 void PlayAutomationEvent(AutomationEvent event)
 {
-    if (!gAutomationRecording)
+    if (!g_AutomationRecording)
     {
         return;
     }
 
-    if (gAutomationEventList == nullptr)
+    if (g_pAutomationEventList == nullptr)
     {
-        gAutomationEventList = &gDefaultAutomationEventList;
-        gDefaultAutomationEventList = {};
-        gDefaultAutomationEventList.capacity = 16;
-        gDefaultAutomationEventList.events = static_cast<AutomationEvent*>(
-            MemAlloc(sizeof(AutomationEvent) * gDefaultAutomationEventList.capacity));
+        g_pAutomationEventList = &g_DefaultAutomationEventList;
+        g_DefaultAutomationEventList = {};
+        g_DefaultAutomationEventList.capacity = 16;
+        g_DefaultAutomationEventList.events =
+            static_cast<AutomationEvent*>(MemAlloc(sizeof(AutomationEvent) * g_DefaultAutomationEventList.capacity));
     }
 
-    if (gAutomationEventList->events == nullptr)
+    if (g_pAutomationEventList->events == nullptr)
     {
-        gAutomationEventList->capacity = 16;
-        gAutomationEventList->events = static_cast<AutomationEvent*>(
-            MemAlloc(sizeof(AutomationEvent) * gAutomationEventList->capacity));
+        g_pAutomationEventList->capacity = 16;
+        g_pAutomationEventList->events =
+            static_cast<AutomationEvent*>(MemAlloc(sizeof(AutomationEvent) * g_pAutomationEventList->capacity));
     }
 
-    if (gAutomationEventList->count >= gAutomationEventList->capacity)
+    if (g_pAutomationEventList->count >= g_pAutomationEventList->capacity)
     {
-        const unsigned int newCapacity = gAutomationEventList->capacity == 0 ? 16u : gAutomationEventList->capacity * 2u;
+        const unsigned int newCapacity =
+            g_pAutomationEventList->capacity == 0 ? 16u : g_pAutomationEventList->capacity * 2u;
         AutomationEvent* pResized = static_cast<AutomationEvent*>(
-            MemRealloc(gAutomationEventList->events, sizeof(AutomationEvent) * newCapacity));
+            MemRealloc(g_pAutomationEventList->events, sizeof(AutomationEvent) * newCapacity));
 
         if (!pResized)
         {
             return;
         }
 
-        gAutomationEventList->events = pResized;
-        gAutomationEventList->capacity = newCapacity;
+        g_pAutomationEventList->events = pResized;
+        g_pAutomationEventList->capacity = newCapacity;
     }
 
-    event.frame = static_cast<unsigned int>(gAutomationBaseFrame + static_cast<int>(gAutomationEventList->count));
-    gAutomationEventList->events[gAutomationEventList->count++] = event;
+    event.frame = static_cast<unsigned int>(g_AutomationBaseFrame + static_cast<int>(g_pAutomationEventList->count));
+    g_pAutomationEventList->events[g_pAutomationEventList->count++] = event;
 }
 
 void BeginVrStereoMode(VrStereoConfig config)
 {
-    gVrStereoEnabled = true;
-    gCurrentVrStereoConfig = config;
+    g_VrStereoEnabled = true;
+    g_CurrentVrStereoConfig = config;
 
     if (config.projection[0].m[0] == 0.0f &&
         config.projection[1].m[0] == 0.0f &&
         config.viewOffset[0].m[12] == 0.0f &&
         config.viewOffset[1].m[12] == 0.0f)
     {
-        gCurrentVrStereoConfig = LoadVrStereoConfig({});
+        g_CurrentVrStereoConfig = LoadVrStereoConfig({});
     }
 }
 
 void EndVrStereoMode(void)
 {
-    gVrStereoEnabled = false;
-    gCurrentVrStereoConfig = {};
+    g_VrStereoEnabled = false;
+    g_CurrentVrStereoConfig = {};
 }
 
 VrStereoConfig LoadVrStereoConfig(VrDeviceInfo device)
@@ -3197,16 +3250,15 @@ VrStereoConfig LoadVrStereoConfig(VrDeviceInfo device)
 
 void UnloadVrStereoConfig(VrStereoConfig config)
 {
-    const bool matchesActiveConfig =
-        gCurrentVrStereoConfig.projection[0].m[0] == config.projection[0].m[0] &&
-        gCurrentVrStereoConfig.projection[1].m[0] == config.projection[1].m[0] &&
-        gCurrentVrStereoConfig.viewOffset[0].m[12] == config.viewOffset[0].m[12] &&
-        gCurrentVrStereoConfig.viewOffset[1].m[12] == config.viewOffset[1].m[12];
+    const bool matchesActiveConfig = g_CurrentVrStereoConfig.projection[0].m[0] == config.projection[0].m[0] &&
+        g_CurrentVrStereoConfig.projection[1].m[0] == config.projection[1].m[0] &&
+        g_CurrentVrStereoConfig.viewOffset[0].m[12] == config.viewOffset[0].m[12] &&
+        g_CurrentVrStereoConfig.viewOffset[1].m[12] == config.viewOffset[1].m[12];
 
     if (matchesActiveConfig || (config.projection[0].m[0] == 0.0f && config.projection[1].m[0] == 0.0f))
     {
-        gCurrentVrStereoConfig = {};
-        gVrStereoEnabled = false;
+        g_CurrentVrStereoConfig = {};
+        g_VrStereoEnabled = false;
     }
 }
 
@@ -3480,7 +3532,7 @@ Vec2 GetMouseDelta()
         float deltaX = 0.0f;
         float deltaY = 0.0f;
         SDL_GetRelativeMouseState(&deltaX, &deltaY);
-        return Vec2{deltaX * gMouseScale.x, deltaY * gMouseScale.y};
+        return Vec2{ deltaX * g_MouseScale.x, deltaY * g_MouseScale.y };
     }
 
     return g_Win.m_MousePosition - g_Win.m_PreviousMousePosition;
@@ -3488,23 +3540,23 @@ Vec2 GetMouseDelta()
 
 void SetMouseOffset(int offsetX, int offsetY)
 {
-    gMouseOffset = Vec2{static_cast<float>(offsetX), static_cast<float>(offsetY)};
+    g_MouseOffset = Vec2{ static_cast<float>(offsetX), static_cast<float>(offsetY) };
 }
 
 void SetMouseScale(float scaleX, float scaleY)
 {
-    gMouseScale.x = (scaleX == 0.0f) ? 1.0f : scaleX;
-    gMouseScale.y = (scaleY == 0.0f) ? 1.0f : scaleY;
+    g_MouseScale.x = (scaleX == 0.0f) ? 1.0f : scaleX;
+    g_MouseScale.y = (scaleY == 0.0f) ? 1.0f : scaleY;
 }
 
 void SetMousePosition(int x, int y)
 {
     if (g_Win.m_pWindow)
     {
-        const float inverseScaleX = (gMouseScale.x == 0.0f) ? 1.0f : gMouseScale.x;
-        const float inverseScaleY = (gMouseScale.y == 0.0f) ? 1.0f : gMouseScale.y;
-        const float sdlX = (static_cast<float>(x) / inverseScaleX) - gMouseOffset.x;
-        const float sdlY = (static_cast<float>(y) / inverseScaleY) - gMouseOffset.y;
+        const float inverseScaleX = (g_MouseScale.x == 0.0f) ? 1.0f : g_MouseScale.x;
+        const float inverseScaleY = (g_MouseScale.y == 0.0f) ? 1.0f : g_MouseScale.y;
+        const float sdlX = (static_cast<float>(x) / inverseScaleX) - g_MouseOffset.x;
+        const float sdlY = (static_cast<float>(y) / inverseScaleY) - g_MouseOffset.y;
         SDL_WarpMouseInWindow(g_Win.m_pWindow, sdlX, sdlY);
         g_Win.m_MousePosition = Vec2{static_cast<float>(x), static_cast<float>(y)};
         g_Win.m_PreviousMousePosition = g_Win.m_MousePosition;
@@ -3516,7 +3568,7 @@ void DisableCursor()
     if (g_Win.m_pWindow)
     {
         SDL_HideCursor();
-        gCursorHidden = true;
+        g_CursorHidden = true;
     }
 }
 
@@ -3525,13 +3577,13 @@ void EnableCursor()
     if (g_Win.m_pWindow)
     {
         SDL_ShowCursor();
-        gCursorHidden = false;
+        g_CursorHidden = false;
     }
 }
 
 bool IsCursorHidden()
 {
-    return gCursorHidden;
+    return g_CursorHidden;
 }
 
 void ShowCursor()
@@ -3539,7 +3591,7 @@ void ShowCursor()
     if (g_Win.m_pWindow)
     {
         SDL_ShowCursor();
-        gCursorHidden = false;
+        g_CursorHidden = false;
     }
 }
 
@@ -3548,7 +3600,7 @@ void HideCursor()
     if (g_Win.m_pWindow)
     {
         SDL_HideCursor();
-        gCursorHidden = true;
+        g_CursorHidden = true;
     }
 }
 
@@ -3780,24 +3832,23 @@ int GetGamepadAxisCount(int gamepad)
 
 bool SetGamepadAxisDeadZone(int gamepad, GamepadAxis axis, float deadZone)
 {
-    if (gamepad < 0 || gamepad >= static_cast<int>(gGamepadDeadZones.size()) ||
-        axis < 0 || axis >= SDL_GAMEPAD_AXIS_COUNT ||
-        !std::isfinite(deadZone) || deadZone < 0.0f || deadZone >= 1.0f)
+    if (gamepad < 0 || gamepad >= static_cast<int>(g_aaGamepadDeadZones.size()) || axis < 0 ||
+        axis >= SDL_GAMEPAD_AXIS_COUNT || !std::isfinite(deadZone) || deadZone < 0.0f || deadZone >= 1.0f)
     {
         return false;
     }
-    gGamepadDeadZones[static_cast<std::size_t>(gamepad)][static_cast<std::size_t>(axis)] = deadZone;
+    g_aaGamepadDeadZones[static_cast<std::size_t>(gamepad)][static_cast<std::size_t>(axis)] = deadZone;
     return true;
 }
 
 float GetGamepadAxisDeadZone(int gamepad, GamepadAxis axis)
 {
-    if (gamepad < 0 || gamepad >= static_cast<int>(gGamepadDeadZones.size()) ||
-        axis < 0 || axis >= SDL_GAMEPAD_AXIS_COUNT)
+    if (gamepad < 0 || gamepad >= static_cast<int>(g_aaGamepadDeadZones.size()) || axis < 0 ||
+        axis >= SDL_GAMEPAD_AXIS_COUNT)
     {
         return 0.0f;
     }
-    return gGamepadDeadZones[static_cast<std::size_t>(gamepad)][static_cast<std::size_t>(axis)];
+    return g_aaGamepadDeadZones[static_cast<std::size_t>(gamepad)][static_cast<std::size_t>(axis)];
 }
 
 void SetGamepadVibration(int gamepad, float lowFrequency, float highFrequency, float durationSeconds)
@@ -3925,9 +3976,9 @@ static void DrawModelWireframe(const Model& model, const Mat4& transform, Color 
                                                          mesh.vertices[idx2 * 3 + 1],
                                                          mesh.vertices[idx2 * 3 + 2]});
 
-            gRenderer.DrawLine3D(v0, v1, color);
-            gRenderer.DrawLine3D(v1, v2, color);
-            gRenderer.DrawLine3D(v2, v0, color);
+            g_pRenderer->DrawLine3D(v0, v1, color);
+            g_pRenderer->DrawLine3D(v1, v2, color);
+            g_pRenderer->DrawLine3D(v2, v0, color);
         }
     }
 }
@@ -3935,30 +3986,28 @@ static void DrawModelWireframe(const Model& model, const Mat4& transform, Color 
 void BeginDrawing()
 {
     EnsureInitialized();
-    gPreviousDebugRenderStats = gCurrentDebugRenderStats;
-    gCurrentDebugRenderStats = {};
-    gRenderer.BeginDrawing();
+    g_PreviousDebugRenderStats = g_CurrentDebugRenderStats;
+    g_CurrentDebugRenderStats = {};
+    g_pRenderer->BeginDrawing();
 }
 
 SRenderStats GetRenderStats()
 {
-    SRenderStats stats = g_pRenderer ? gRenderer.GetPendingStats() : SRenderStats{};
-    stats.m_DrawCalls +=
-        std::atomic_ref<std::uint64_t>(gCurrentDebugRenderStats.m_Calls).load(std::memory_order_relaxed);
-    stats.m_Vertices +=
-        std::atomic_ref<std::uint64_t>(gCurrentDebugRenderStats.m_Vertices).load(std::memory_order_relaxed);
+    SRenderStats stats = g_pRenderer ? g_pRenderer->GetPendingStats() : SRenderStats{};
+    stats.m_DrawCalls += LoadRelaxed(g_CurrentDebugRenderStats.m_Calls);
+    stats.m_Vertices += LoadRelaxed(g_CurrentDebugRenderStats.m_Vertices);
     return stats;
 }
 
 void EnableDebugInterface(bool enabled)
 {
-    gDebugInterfaceEnabled = enabled;
+    g_DebugInterfaceEnabled = enabled;
 }
 
 void EndDrawing()
 {
     EnsureInitialized();
-    if (gDebugInterfaceEnabled)
+    if (g_DebugInterfaceEnabled)
     {
         const RendererType backend = GetCurrentBackend();
         const int lineCount = 3;
@@ -3978,85 +4027,85 @@ void EndDrawing()
                                                                   : "Renderer";
 
         std::snprintf(line, sizeof(line), "%s Verts: %llu", pPrefix,
-                      static_cast<unsigned long long>(gPreviousDebugRenderStats.m_Vertices));
+                      static_cast<unsigned long long>(g_PreviousDebugRenderStats.m_Vertices));
         DrawDebugText(line, 10, firstY, fontSize, WHITE);
 
         std::snprintf(line, sizeof(line), "%s Calls: %llu", pPrefix,
-                      static_cast<unsigned long long>(gPreviousDebugRenderStats.m_Calls));
+                      static_cast<unsigned long long>(g_PreviousDebugRenderStats.m_Calls));
         DrawDebugText(line, 10, firstY + lineHeight, fontSize, WHITE);
 
         std::snprintf(line, sizeof(line), "FPS: %d / DT: %.2f ms",
                       GetFPS(), static_cast<double>(GetFrameTime()) * 1000.0);
         DrawDebugText(line, 10, firstY + 2 * lineHeight, fontSize, WHITE);
     }
-    gRenderer.EndDrawing();
+    g_pRenderer->EndDrawing();
 }
 
 void ClearBackground(Color color)
 {
     EnsureInitialized();
-    gRenderer.ClearBackground(color);
+    g_pRenderer->ClearBackground(color);
 }
 
 void DrawRectangle(float x, float y, float w, float h, Color c)
 {
-    gRenderer.DrawRectangle(x, y, w, h, c);
+    g_pRenderer->DrawRectangle(x, y, w, h, c);
 }
 
 void DrawRectangle(const Rectangle& r, Color c)
 {
-    gRenderer.DrawRectangle(r, c);
+    g_pRenderer->DrawRectangle(r, c);
 }
 
 void DrawRectangleV(Vec2 pos, Vec2 size, Color c)
 {
-    gRenderer.DrawRectangleV(pos, size, c);
+    g_pRenderer->DrawRectangleV(pos, size, c);
 }
 
 void DrawRectangleLines(int x, int y, int w, int h, Color c)
 {
     const Rectangle rect = Rectangle{static_cast<float>(x), static_cast<float>(y), static_cast<float>(w), static_cast<float>(h)};
-    gRenderer.DrawRectangleLines(rect, 1.0f, c);
+    g_pRenderer->DrawRectangleLines(rect, 1.0f, c);
 }
 
 void DrawRectangleRounded(Rectangle r, float rn, int seg, Color c)
 {
-    gRenderer.DrawRectangleRounded(r, rn, seg, c);
+    g_pRenderer->DrawRectangleRounded(r, rn, seg, c);
 }
 
 void DrawCircle(float cx, float cy, float radius, Color c)
 {
-    gRenderer.DrawCircle(cx, cy, radius, c);
+    g_pRenderer->DrawCircle(cx, cy, radius, c);
 }
 
 void DrawCircleLines(float cx, float cy, float radius, Color c)
 {
-    gRenderer.DrawCircleLines(cx, cy, radius, c);
+    g_pRenderer->DrawCircleLines(cx, cy, radius, c);
 }
 
 void DrawEllipse(float cx, float cy, float rh, float rv, Color c)
 {
-    gRenderer.DrawEllipse(cx, cy, rh, rv, c);
+    g_pRenderer->DrawEllipse(cx, cy, rh, rv, c);
 }
 
 void DrawLine(float x1, float y1, float x2, float y2, Color c)
 {
-    gRenderer.DrawLine(x1, y1, x2, y2, c);
+    g_pRenderer->DrawLine(x1, y1, x2, y2, c);
 }
 
 void DrawLineV(Vec2 start, Vec2 end, Color c)
 {
-    gRenderer.DrawLineV(start, end, c);
+    g_pRenderer->DrawLineV(start, end, c);
 }
 
 void DrawTriangle(Vec2 v1, Vec2 v2, Vec2 v3, Color c)
 {
-    gRenderer.DrawTriangle(v1, v2, v3, c);
+    g_pRenderer->DrawTriangle(v1, v2, v3, c);
 }
 
 void DrawPoly(Vec2 center, int sides, float r, float rot, Color c)
 {
-    gRenderer.DrawPoly(center, sides, r, rot, c);
+    g_pRenderer->DrawPoly(center, sides, r, rot, c);
 }
 
 void DrawPixel(int posX, int posY, Color color)
@@ -4511,18 +4560,18 @@ void DrawTriangleStrip(const Vec2* pPoints, int pointCount, Color color)
 
 void SetShapesTexture(Texture2D texture, Rectangle rec)
 {
-    gShapesTexture = texture;
-    gShapesTextureRect = rec;
+    g_ShapesTexture = texture;
+    g_ShapesTextureRect = rec;
 }
 
 Texture2D GetShapesTexture(void)
 {
-    return gShapesTexture;
+    return g_ShapesTexture;
 }
 
 Rectangle GetShapesTextureRectangle(void)
 {
-    return gShapesTextureRect;
+    return g_ShapesTextureRect;
 }
 
 Vec2 GetSplinePointLinear(Vec2 startPos, Vec2 endPos, float t)
@@ -4702,7 +4751,7 @@ void DrawSplineBezierCubic(const Vec2* pPoints, int pointCount, float thick, Col
 Texture2D LoadTexture(const char* pFilePath)
 {
     EnsureInitialized();
-    ITexture it = gRenderer.LoadTexture(pFilePath);
+    ITexture it = g_pRenderer->LoadTexture(pFilePath);
     Texture2D t;
     t.id = it.m_Id;
     t.width = it.m_Width;
@@ -4716,7 +4765,7 @@ Texture2D LoadTexture(const char* pFilePath)
 Texture2D LoadTextureFromImage(Image image)
 {
     EnsureInitialized();
-    ITexture it = gRenderer.LoadTextureFromImage(image);
+    ITexture it = g_pRenderer->LoadTextureFromImage(image);
     return Texture2D{it.m_Id, it.m_Width, it.m_Height, it.m_Mipmaps, it.m_Format, it.m_Valid};
 }
 
@@ -4862,7 +4911,7 @@ TextureCubemap LoadTextureCubemap(Image image, CubemapLayout layout)
     }
 
     EnsureInitialized();
-    const ITexture texture = gRenderer.LoadTextureCubemap(vFaces.data(), faceSize);
+    const ITexture texture = g_pRenderer->LoadTextureCubemap(vFaces.data(), faceSize);
     return TextureCubemap{texture.m_Id, texture.m_Width, texture.m_Height, texture.m_Mipmaps,
                           texture.m_Format, texture.m_Valid};
 }
@@ -4872,7 +4921,7 @@ void UpdateTexture(Texture2D texture, const void* pPixels)
     if (!pPixels || texture.id == 0)
         return;
     ITexture it{texture.id, texture.width, texture.height, texture.mipmaps, texture.format, texture.valid};
-    gRenderer.UpdateTexture(it, pPixels);
+    g_pRenderer->UpdateTexture(it, pPixels);
 }
 
 void UpdateTextureRec(Texture2D texture, Rectangle rec, const void* pPixels)
@@ -4880,7 +4929,7 @@ void UpdateTextureRec(Texture2D texture, Rectangle rec, const void* pPixels)
     if (!pPixels || texture.id == 0)
         return;
     ITexture it{texture.id, texture.width, texture.height, texture.mipmaps, texture.format, texture.valid};
-    gRenderer.UpdateTextureRegion(it, rec, pPixels);
+    g_pRenderer->UpdateTextureRegion(it, rec, pPixels);
 }
 
 void GenTextureMipmaps(Texture2D* pTexture)
@@ -4900,13 +4949,13 @@ void GenTextureMipmaps(Texture2D* pTexture)
 void UnloadTexture(Texture2D texture)
 {
     ITexture it{texture.id, texture.width, texture.height, texture.mipmaps, texture.format, texture.valid};
-    gRenderer.UnloadTexture(it);
+    g_pRenderer->UnloadTexture(it);
 }
 
 bool IsTextureValid(Texture2D texture)
 {
     ITexture it{texture.id, texture.width, texture.height, texture.mipmaps, texture.format, texture.valid};
-    return gRenderer.isTextureValid(it);
+    return g_pRenderer->isTextureValid(it);
 }
 
 bool IsTextureReady(Texture2D texture)
@@ -4917,37 +4966,37 @@ bool IsTextureReady(Texture2D texture)
 void DrawTexture(const Texture2D& tex, float x, float y, Color tint)
 {
     ITexture it{tex.id, tex.width, tex.height, tex.mipmaps, tex.format, tex.valid};
-    gRenderer.DrawTexture(it, x, y, tint);
+    g_pRenderer->DrawTexture(it, x, y, tint);
 }
 
 void DrawTextureV(Texture2D tex, Vec2 pos, Color tint)
 {
     ITexture it{tex.id, tex.width, tex.height, tex.mipmaps, tex.format, tex.valid};
-    gRenderer.DrawTextureV(it, pos, tint);
+    g_pRenderer->DrawTextureV(it, pos, tint);
 }
 
 void DrawTextureEx(Texture2D tex, Vec2 pos, float rot, float scale, Color tint)
 {
     ITexture it{tex.id, tex.width, tex.height, tex.mipmaps, tex.format, tex.valid};
-    gRenderer.DrawTextureEx(it, pos, rot, scale, tint);
+    g_pRenderer->DrawTextureEx(it, pos, rot, scale, tint);
 }
 
 void DrawTextureRec(Texture2D tex, Rectangle source, Vec2 pos, Color tint)
 {
     ITexture it{tex.id, tex.width, tex.height, tex.mipmaps, tex.format, tex.valid};
-    gRenderer.DrawTextureRec(it, source, pos, tint);
+    g_pRenderer->DrawTextureRec(it, source, pos, tint);
 }
 
 void DrawTexturePro(Texture2D tex, Rectangle src, Rectangle dst, Vec2 origin, float rot, Color tint)
 {
     ITexture it{tex.id, tex.width, tex.height, tex.mipmaps, tex.format, tex.valid};
-    gRenderer.DrawTexturePro(it, src, dst, origin, rot, tint);
+    g_pRenderer->DrawTexturePro(it, src, dst, origin, rot, tint);
 }
 
 void DrawTextureQuad(Texture2D tex, const Vec2* pPositions, const Vec2* pTexCoords, Color tint)
 {
     ITexture it{tex.id, tex.width, tex.height, tex.mipmaps, tex.format, tex.valid};
-    gRenderer.DrawTextureQuad(it, pPositions, pTexCoords, tint);
+    g_pRenderer->DrawTextureQuad(it, pPositions, pTexCoords, tint);
 }
 
 void DrawTexturedTriangles(Texture2D texture, const SColoredVertex2D* pVertices, int vertexCount)
@@ -4968,33 +5017,33 @@ void DrawTexturedTriangles(Texture2D texture, const SColoredVertex2D* pVertices,
                                     pTriangle[2].m_TexCoord };
         const Color aColors[] = { pTriangle[0].m_Color, pTriangle[1].m_Color, pTriangle[2].m_Color,
                                   pTriangle[2].m_Color };
-        gRenderer.DrawTextureQuadColored(internalTexture, aPositions, aTexCoords, aColors);
+        g_pRenderer->DrawTextureQuadColored(internalTexture, aPositions, aTexCoords, aColors);
     }
 }
 
 void DrawTextureTiled(Texture2D tex, float scale, Vec2 offset, Color tint)
 {
     ITexture it{tex.id, tex.width, tex.height, tex.mipmaps, tex.format, tex.valid};
-    gRenderer.DrawTextureTiled(it, scale, offset, tint);
+    g_pRenderer->DrawTextureTiled(it, scale, offset, tint);
 }
 
 void DrawTextureNPatch(Texture2D tex, NPatchInfo nPatchInfo, Rectangle dst, Vec2 origin, float rot, Color tint)
 {
     ITexture it{tex.id, tex.width, tex.height, tex.mipmaps, tex.format, tex.valid};
-    gRenderer.DrawTextureNPatch(it, nPatchInfo, dst, origin, rot, tint);
+    g_pRenderer->DrawTextureNPatch(it, nPatchInfo, dst, origin, rot, tint);
 }
 
 Texture2D GenCheckerTexture(int w, int h, int cellSize, Color a, Color b)
 {
     EnsureInitialized();
-    ITexture it = gRenderer.GenCheckerTexture(w, h, cellSize, a, b);
+    ITexture it = g_pRenderer->GenCheckerTexture(w, h, cellSize, a, b);
     return Texture2D{it.m_Id, it.m_Width, it.m_Height, it.m_Mipmaps, it.m_Format, it.m_Valid};
 }
 
 RenderTexture2D LoadRenderTexture(int w, int h)
 {
     EnsureInitialized();
-    IRenderTexture ir = gRenderer.LoadRenderTexture(w, h);
+    IRenderTexture ir = g_pRenderer->LoadRenderTexture(w, h);
     RenderTexture2D rt;
     rt.id = ir.m_Id;
     rt.depthId = ir.m_DepthId;
@@ -5008,7 +5057,7 @@ void UnloadRenderTexture(RenderTexture2D target)
     ir.m_Id = target.id;
     ir.m_DepthId = target.depthId;
     ir.m_Texture = ITexture{target.texture.id, target.texture.width, target.texture.height, target.texture.mipmaps, target.texture.format, target.texture.valid};
-    gRenderer.UnloadRenderTexture(ir);
+    g_pRenderer->UnloadRenderTexture(ir);
 }
 
 bool IsRenderTextureValid(RenderTexture2D target)
@@ -5017,7 +5066,7 @@ bool IsRenderTextureValid(RenderTexture2D target)
     ir.m_Id = target.id;
     ir.m_DepthId = target.depthId;
     ir.m_Texture = ITexture{target.texture.id, target.texture.width, target.texture.height, target.texture.mipmaps, target.texture.format, target.texture.valid};
-    return gRenderer.isRenderTextureValid(ir);
+    return g_pRenderer->isRenderTextureValid(ir);
 }
 
 Texture2D GetRenderTextureTexture(RenderTexture2D target)
@@ -5026,7 +5075,7 @@ Texture2D GetRenderTextureTexture(RenderTexture2D target)
     ir.m_Id = target.id;
     ir.m_DepthId = target.depthId;
     ir.m_Texture = ITexture{target.texture.id, target.texture.width, target.texture.height, target.texture.mipmaps, target.texture.format, target.texture.valid};
-    ITexture it = gRenderer.GetRenderTextureTexture(ir);
+    ITexture it = g_pRenderer->GetRenderTextureTexture(ir);
     return Texture2D{it.m_Id, it.m_Width, it.m_Height, it.m_Mipmaps, it.m_Format, it.m_Valid};
 }
 
@@ -5036,7 +5085,7 @@ Image LoadImageFromTexture(Texture2D texture)
     if (!IsTextureValid(texture))
         return Image{};
     ITexture it{texture.id, texture.width, texture.height, texture.mipmaps, texture.format, texture.valid};
-    Image image = gRenderer.ReadTextureImage(it);
+    Image image = g_pRenderer->ReadTextureImage(it);
     if (!IsImageValid(image))
     {
         TraceLog(LogLevel::Error, "IMAGE", "LoadImageFromTexture: failed to read texture pixels back to CPU");
@@ -5047,7 +5096,7 @@ Image LoadImageFromTexture(Texture2D texture)
 Image LoadImageFromScreen(void)
 {
     EnsureInitialized();
-    Image image = gRenderer.ReadScreenImage();
+    Image image = g_pRenderer->ReadScreenImage();
     if (!IsImageValid(image))
     {
         TraceLog(LogLevel::Error, "IMAGE", "LoadImageFromScreen: failed to read backbuffer pixels to CPU");
@@ -5062,22 +5111,22 @@ void BeginTextureMode(RenderTexture2D target)
     ir.m_Id = target.id;
     ir.m_DepthId = target.depthId;
     ir.m_Texture = ITexture{target.texture.id, target.texture.width, target.texture.height, target.texture.mipmaps, target.texture.format, target.texture.valid};
-    gRenderer.BeginTextureMode(ir);
+    g_pRenderer->BeginTextureMode(ir);
 }
 
 void EndTextureMode()
 {
     EnsureInitialized();
-    gRenderer.EndTextureMode();
+    g_pRenderer->EndTextureMode();
 }
 
 Font LoadFont(const char* pFileName)
 {
     EnsureInitialized();
     const int defaultFontSize = 32;
-    qci::IFont iFont = gRenderer.LoadFont(pFileName, defaultFontSize, nullptr, 0);
+    qci::IFont iFont = g_pRenderer->LoadFont(pFileName, defaultFontSize, nullptr, 0);
     Font f;
-    gRenderer.FillFont(iFont, f);
+    g_pRenderer->FillFont(iFont, f);
     return f;
 }
 
@@ -5086,7 +5135,7 @@ void UnloadFont(Font font)
     if (font._rendererFontId != 0)
     {
         qci::IFont iFont{font._rendererFontId};
-        gRenderer.UnloadFont(iFont);
+        g_pRenderer->UnloadFont(iFont);
     }
     delete[] font.glyphs;
     delete[] font.recs;
@@ -5097,9 +5146,9 @@ void UnloadFont(Font font)
 Font GetDefaultFont()
 {
     EnsureInitialized();
-    qci::IFont iFont = gRenderer.LoadFont(nullptr, 32, nullptr, 0);
+    qci::IFont iFont = g_pRenderer->LoadFont(nullptr, 32, nullptr, 0);
     Font f;
-    gRenderer.FillFont(iFont, f);
+    g_pRenderer->FillFont(iFont, f);
     return f;
 }
 
@@ -5115,9 +5164,9 @@ static std::vector<int> DefaultCodepointsAPI()
 Font LoadFontEx(const char* pFileName, int fontSize, const int* pCodepoints, int codepointCount)
 {
     EnsureInitialized();
-    qci::IFont iFont = gRenderer.LoadFont(pFileName, fontSize, pCodepoints, codepointCount);
+    qci::IFont iFont = g_pRenderer->LoadFont(pFileName, fontSize, pCodepoints, codepointCount);
     Font f;
-    gRenderer.FillFont(iFont, f);
+    g_pRenderer->FillFont(iFont, f);
     return f;
 }
 
@@ -5125,9 +5174,10 @@ Font LoadFontFromMemory(const char* pFileType, const unsigned char* pFileData, i
                         int fontSize, const int* pCodepoints, int codepointCount)
 {
     EnsureInitialized();
-    qci::IFont iFont = gRenderer.LoadFontFromMemory(pFileType, pFileData, dataSize, fontSize, pCodepoints, codepointCount);
+    qci::IFont iFont =
+        g_pRenderer->LoadFontFromMemory(pFileType, pFileData, dataSize, fontSize, pCodepoints, codepointCount);
     Font f;
-    gRenderer.FillFont(iFont, f);
+    g_pRenderer->FillFont(iFont, f);
     return f;
 }
 
@@ -5505,7 +5555,7 @@ Font LoadFontFromImage(Image image, Color key, int firstChar)
     atlas.mipmaps = 1;
     atlas.format = PIXELFORMAT_UNCOMPRESSED_R8G8B8A8;
 
-    const ITexture it = gRenderer.LoadTextureFromImage(atlas);
+    const ITexture it = g_pRenderer->LoadTextureFromImage(atlas);
     MemFree(atlas.data);
 
     if (!it.m_Valid || it.m_Id == 0)
@@ -5615,58 +5665,58 @@ bool ExportFontAsCode(Font font, const char* pFileName)
 void DrawText(const char* pText, int x, int y, int fontSize, Color color)
 {
     EnsureInitialized();
-    gRenderer.DrawText(pText, x, y, fontSize, color);
+    g_pRenderer->DrawText(pText, x, y, fontSize, color);
 }
 
 void DrawDebugText(const char* pText, int x, int y, int fontSize, Color color)
 {
     EnsureInitialized();
-    gRenderer.DrawDebugText(pText, x, y, fontSize, color);
+    g_pRenderer->DrawDebugText(pText, x, y, fontSize, color);
 }
 
 void DrawTextEx(Font font, const char* pText, Vec2 position, float fontSize, float spacing, Color tint)
 {
     EnsureInitialized();
     qci::IFont iFont{font._rendererFontId};
-    gRenderer.DrawTextEx(iFont, pText, position, fontSize, spacing, tint);
+    g_pRenderer->DrawTextEx(iFont, pText, position, fontSize, spacing, tint);
 }
 
 Vec2 MeasureTextEx(Font font, const char* pText, float fontSize, float spacing)
 {
     qci::IFont iFont{font._rendererFontId};
-    return gRenderer.MeasureTextEx(iFont, pText, fontSize, spacing);
+    return g_pRenderer->MeasureTextEx(iFont, pText, fontSize, spacing);
 }
 
 int MeasureText(const char* pText, int fontSize)
 {
-    return gRenderer.MeasureText(pText, fontSize);
+    return g_pRenderer->MeasureText(pText, fontSize);
 }
 
 Shader LoadShader(const char* pVs, const char* pFs)
 {
     EnsureInitialized();
-    return gRenderer.LoadShader(pVs, pFs);
+    return g_pRenderer->LoadShader(pVs, pFs);
 }
 
 Shader LoadShaderFromMemory(const char* pVs, const char* pFs)
 {
     EnsureInitialized();
-    return gRenderer.LoadShaderFromMemory(pVs, pFs);
+    return g_pRenderer->LoadShaderFromMemory(pVs, pFs);
 }
 
 void Set3DLightEnabled(int index, bool enabled)
 {
     EnsureInitialized();
-    gRenderer.Set3DLightEnabled(index, enabled);
+    g_pRenderer->Set3DLightEnabled(index, enabled);
 }
 
 void UnloadShader(Shader shader)
 {
-    gRenderer.UnloadShader(shader);
+    g_pRenderer->UnloadShader(shader);
 }
 bool IsShaderValid(const Shader& shader)
 {
-    return gRenderer.isShaderValid(const_cast<Shader&>(shader));
+    return g_pRenderer->isShaderValid(const_cast<Shader&>(shader));
 }
 bool IsShaderReady(Shader shader)
 {
@@ -6340,85 +6390,85 @@ unsigned int GetDirectoryFileCountEx(const char* pBasePath, const char* pFilter,
 
 int GetShaderLocation(const Shader& shader, const char* pName)
 {
-    return gRenderer.GetShaderLocation(shader, pName);
+    return g_pRenderer->GetShaderLocation(shader, pName);
 }
 
 int GetShaderLocation(const Shader& shader, ShaderLocationIndex locIndex)
 {
-    return gRenderer.GetShaderLocation(shader, locIndex);
+    return g_pRenderer->GetShaderLocation(shader, locIndex);
 }
 
 int GetShaderAttributeLocation(const Shader& s, const char* pName)
 {
-    return gRenderer.GetShaderAttributeLocation(s, pName);
+    return g_pRenderer->GetShaderAttributeLocation(s, pName);
 }
 
 void SetShaderValue(const Shader& s, int loc, float value)
 {
-    gRenderer.SetShaderValue(s, loc, value);
+    g_pRenderer->SetShaderValue(s, loc, value);
 }
 
 void SetShaderValue(const Shader& s, int loc, int value)
 {
-    gRenderer.SetShaderValue(s, loc, value);
+    g_pRenderer->SetShaderValue(s, loc, value);
 }
 
 void SetShaderValue(const Shader& s, int loc, const Vec2& value)
 {
-    gRenderer.SetShaderValue(s, loc, value);
+    g_pRenderer->SetShaderValue(s, loc, value);
 }
 
 void SetShaderValue(const Shader& s, int loc, const Vec3& value)
 {
-    gRenderer.SetShaderValue(s, loc, value);
+    g_pRenderer->SetShaderValue(s, loc, value);
 }
 
 void SetShaderValue(const Shader& s, int loc, const Vec4& value)
 {
-    gRenderer.SetShaderValue(s, loc, value);
+    g_pRenderer->SetShaderValue(s, loc, value);
 }
 
 void SetShaderValue(const Shader& s, int loc, const Color& value)
 {
     Color v = value;
-    gRenderer.SetShaderValue(s, loc, v);
+    g_pRenderer->SetShaderValue(s, loc, v);
 }
 
 void SetShaderValue(const Shader& s, int loc, const void* pValue, int uniformType)
 {
-    gRenderer.SetShaderValue(s, loc, pValue, uniformType);
+    g_pRenderer->SetShaderValue(s, loc, pValue, uniformType);
 }
 
 void SetShaderValueV(const Shader& s, int loc, const void* pValue, int uniformType, int count)
 {
-    gRenderer.SetShaderValueV(s, loc, pValue, uniformType, count);
+    g_pRenderer->SetShaderValueV(s, loc, pValue, uniformType, count);
 }
 
 void SetShaderValueMatrix(const Shader& s, int loc, const float* pM)
 {
-    gRenderer.SetShaderValueMatrix(s, loc, pM);
+    g_pRenderer->SetShaderValueMatrix(s, loc, pM);
 }
 
 void SetShaderValueMatrix(const Shader& s, int loc, const Matrix& mat)
 {
-    gRenderer.SetShaderValueMatrix(s, loc, mat);
+    g_pRenderer->SetShaderValueMatrix(s, loc, mat);
 }
 
 void SetShaderValueSampler(const Shader& s, int loc, int unit)
 {
-    gRenderer.SetShaderValueSampler(s, loc, unit);
+    g_pRenderer->SetShaderValueSampler(s, loc, unit);
 }
 
 void SetShaderValueTexture(const Shader& s, int loc, const Texture2D& texture)
 {
     ITexture it{texture.id, texture.width, texture.height, texture.mipmaps, texture.format, texture.valid};
-    gRenderer.SetShaderValueTexture(s, loc, it);
+    g_pRenderer->SetShaderValueTexture(s, loc, it);
 }
 
 void SetShaderValueTextureUnit(const Shader& s, int loc, const Texture2D& texture, int textureUnit)
 {
     ITexture it{texture.id, texture.width, texture.height, texture.mipmaps, texture.format, texture.valid};
-    gRenderer.SetShaderValueTextureUnit(s, loc, it, textureUnit);
+    g_pRenderer->SetShaderValueTextureUnit(s, loc, it, textureUnit);
 }
 
 void UnloadVertexArray(unsigned int vaoId)
@@ -6494,7 +6544,7 @@ void SetModelMeshMaterial(Model* pModel, int meshId, int materialId)
 Model LoadModelFromMesh(Mesh mesh)
 {
     EnsureInitialized();
-    gRenderer.UploadMesh(mesh, false);
+    g_pRenderer->UploadMesh(mesh, false);
 
     Model model{};
     model.meshCount = 1;
@@ -6515,12 +6565,12 @@ Model LoadModelFromMesh(const char* pName, Mesh mesh)
 
 void BeginShaderMode(const Shader& shader)
 {
-    gRenderer.BeginShaderMode(shader);
+    g_pRenderer->BeginShaderMode(shader);
 }
 
 void EndShaderMode()
 {
-    gRenderer.EndShaderMode();
+    g_pRenderer->EndShaderMode();
 }
 
 Camera2D CreateCamera2D()
@@ -6533,28 +6583,28 @@ Camera2D CreateCamera2D()
 void BeginMode2D(const Camera2D& camera)
 {
     EnsureInitialized();
-    gRenderer.BeginMode2D(camera);
+    g_pRenderer->BeginMode2D(camera);
 }
 
 void EndMode2D()
 {
-    gRenderer.EndMode2D();
+    g_pRenderer->EndMode2D();
 }
 
 void BeginTransform2D(const Mat4& transform)
 {
     EnsureInitialized();
-    gRenderer.BeginTransform2D(transform);
+    g_pRenderer->BeginTransform2D(transform);
 }
 
 void EndTransform2D(void)
 {
-    gRenderer.EndTransform2D();
+    g_pRenderer->EndTransform2D();
 }
 
 Camera2D GetCamera2D()
 {
-    return gRenderer.GetCamera2D();
+    return g_pRenderer->GetCamera2D();
 }
 
 void UpdateCamera2D(Camera2D& camera, float targetX, float targetY, float smoothness)
@@ -6576,87 +6626,87 @@ Camera3D CreateCamera3D()
 void BeginMode3D(const Camera3D& camera)
 {
     EnsureInitialized();
-    gRenderer.BeginMode3D(camera);
+    g_pRenderer->BeginMode3D(camera);
 }
 
 void EndMode3D()
 {
-    gRenderer.EndMode3D();
+    g_pRenderer->EndMode3D();
 }
 
 void PushMatrix()
 {
-    gRenderer.PushMatrix();
+    g_pRenderer->PushMatrix();
 }
 
 void PopMatrix()
 {
-    gRenderer.PopMatrix();
+    g_pRenderer->PopMatrix();
 }
 
 void Translate(const Vec3& t)
 {
-    gRenderer.Translate(t);
+    g_pRenderer->Translate(t);
 }
 
 void Translate(float x, float y, float z)
 {
-    gRenderer.Translate(Vec3{x, y, z});
+    g_pRenderer->Translate(Vec3{ x, y, z });
 }
 
 void Rotate(float angle, const Vec3& ax)
 {
-    gRenderer.Rotate(angle, ax);
+    g_pRenderer->Rotate(angle, ax);
 }
 
 void Rotate(float angle)
 {
-    gRenderer.Rotate(angle, Vec3{0, 0, 1});
+    g_pRenderer->Rotate(angle, Vec3{ 0, 0, 1 });
 }
 
 void Scale(const Vec3& s)
 {
-    gRenderer.Scale(s);
+    g_pRenderer->Scale(s);
 }
 
 void Scale(float s)
 {
-    gRenderer.Scale(Vec3{s, s, s});
+    g_pRenderer->Scale(Vec3{ s, s, s });
 }
 
 void MultMatrix(const Mat4& m)
 {
-    gRenderer.MultMatrix(m);
+    g_pRenderer->MultMatrix(m);
 }
 
 void EnableBackfaceCulling()
 {
-    gRenderer.EnableBackfaceCulling();
+    g_pRenderer->EnableBackfaceCulling();
 }
 
 void DisableBackfaceCulling()
 {
-    gRenderer.DisableBackfaceCulling();
+    g_pRenderer->DisableBackfaceCulling();
 }
 
 const float* GetMatrixModelview()
 {
-    return gRenderer.GetMatrixModelview();
+    return g_pRenderer->GetMatrixModelview();
 }
 
 const float* GetMatrixProjection()
 {
-    return gRenderer.GetMatrixProjection();
+    return g_pRenderer->GetMatrixProjection();
 }
 
 void Set3DView(const Mat4& view, const Mat4& proj)
 {
-    gRenderer.Set3DView(view, proj);
+    g_pRenderer->Set3DView(view, proj);
 }
 
 void DrawLine3D(Vec3 start, Vec3 end, Color c)
 {
-    gRenderer.DrawLine3D(start, end, c);
+    g_pRenderer->DrawLine3D(start, end, c);
 }
 
 void DrawPoint3D(Vec3 position, Color color)
@@ -6745,7 +6795,7 @@ void DrawTexturedTriangles3D(Texture2D texture, const ColoredVertex3D* pVertices
     }
 
     ITexture internalTexture{texture.id, texture.width, texture.height, texture.mipmaps, texture.format, texture.valid};
-    gRenderer.DrawTexturedTriangles3D(internalTexture, pVertices, wholeVertexCount, fog, lightMap);
+    g_pRenderer->DrawTexturedTriangles3D(internalTexture, pVertices, wholeVertexCount, fog, lightMap);
 }
 
 void DrawTriangleStrip3D(const Vec3* pPoints, int pointCount, Color color)
@@ -6763,67 +6813,67 @@ void DrawTriangleStrip3D(const Vec3* pPoints, int pointCount, Color color)
 
 void DrawGrid(int slices, float spacing, Color color)
 {
-    gRenderer.DrawGrid(slices, spacing, color);
+    g_pRenderer->DrawGrid(slices, spacing, color);
 }
 
 void DrawPlane(Vec3 center, Vec2 size, Color c)
 {
-    gRenderer.DrawPlane(center, size, c);
+    g_pRenderer->DrawPlane(center, size, c);
 }
 
 void DrawCube(Vec3 pos, float w, float h, float l, Color c)
 {
-    gRenderer.DrawCube(pos, w, h, l, c);
+    g_pRenderer->DrawCube(pos, w, h, l, c);
 }
 
 void DrawCubeV(Vec3 pos, Vec3 size, Color c)
 {
-    gRenderer.DrawCubeV(pos, size, c);
+    g_pRenderer->DrawCubeV(pos, size, c);
 }
 
 void DrawCubeWires(Vec3 pos, float w, float h, float l, Color c)
 {
-    gRenderer.DrawCubeWires(pos, w, h, l, c);
+    g_pRenderer->DrawCubeWires(pos, w, h, l, c);
 }
 
 void DrawCubeWiresV(Vec3 pos, Vec3 size, Color c)
 {
-    gRenderer.DrawCubeWiresV(pos, size, c);
+    g_pRenderer->DrawCubeWiresV(pos, size, c);
 }
 
 void DrawSphere(Vec3 center, float radius, Color c)
 {
-    gRenderer.DrawSphere(center, radius, c);
+    g_pRenderer->DrawSphere(center, radius, c);
 }
 
 void DrawSphereEx(Vec3 center, float radius, int rings, int slices, Color c)
 {
-    gRenderer.DrawSphereEx(center, radius, rings, slices, c);
+    g_pRenderer->DrawSphereEx(center, radius, rings, slices, c);
 }
 
 void DrawSphereWires(Vec3 center, float radius, int rings, int slices, Color c)
 {
-    gRenderer.DrawSphereWires(center, radius, rings, slices, c);
+    g_pRenderer->DrawSphereWires(center, radius, rings, slices, c);
 }
 
 void DrawCylinder(Vec3 pos, float rTop, float rBot, float h, int slices, Color c)
 {
-    gRenderer.DrawCylinder(pos, rTop, rBot, h, slices, c);
+    g_pRenderer->DrawCylinder(pos, rTop, rBot, h, slices, c);
 }
 
 void DrawCylinderEx(Vec3 s, Vec3 e, float rS, float rE, int sides, Color c)
 {
-    gRenderer.DrawCylinderEx(s, e, rS, rE, sides, c);
+    g_pRenderer->DrawCylinderEx(s, e, rS, rE, sides, c);
 }
 
 void DrawCylinderWires(Vec3 pos, float rTop, float rBot, float h, int slices, Color c)
 {
-    gRenderer.DrawCylinderWires(pos, rTop, rBot, h, slices, c);
+    g_pRenderer->DrawCylinderWires(pos, rTop, rBot, h, slices, c);
 }
 
 void DrawCylinderWiresEx(Vec3 s, Vec3 e, float rS, float rE, int slices, Color c)
 {
-    gRenderer.DrawCylinderWiresEx(s, e, rS, rE, slices, c);
+    g_pRenderer->DrawCylinderWiresEx(s, e, rS, rE, slices, c);
 }
 
 void DrawCapsule(Vec3 startPos, Vec3 endPos, float radius, int rings, int slices, Color color)
@@ -6848,30 +6898,30 @@ void DrawRay(Ray ray, Color color)
 Model LoadModel(const char* pFilePath)
 {
     EnsureInitialized();
-    return gRenderer.LoadModel(pFilePath);
+    return g_pRenderer->LoadModel(pFilePath);
 }
 
 void UnloadModel(Model& model)
 {
-    gRenderer.UnloadModel(model);
+    g_pRenderer->UnloadModel(model);
 }
 
 void DrawModel(Model model, Vec3 position, float scale, Color tint)
 {
     Mat4 transform = BuildTransform(position, Vec3{0.0f, 1.0f, 0.0f}, 0.0f, Vec3{scale, scale, scale});
-    gRenderer.DrawModelEx(model, transform, tint);
+    g_pRenderer->DrawModelEx(model, transform, tint);
 }
 
 void DrawModelEx(Model model, Vec3 position, Vec3 rotationAxis,
                  float rotationAngle, Vec3 scale, Color tint)
 {
     Mat4 transform = BuildTransform(position, rotationAxis, rotationAngle, scale);
-    gRenderer.DrawModelEx(model, transform, tint);
+    g_pRenderer->DrawModelEx(model, transform, tint);
 }
 
 void DrawModelEx(Model model, const Mat4& transform)
 {
-    gRenderer.DrawModelEx(model, transform);
+    g_pRenderer->DrawModelEx(model, transform);
 }
 
 void DrawModelWires(Model model, Vec3 position, float scale, Color tint)
@@ -6973,27 +7023,27 @@ void UploadMesh(Mesh* pMesh, bool dynamic)
 {
     if (!pMesh)
         return;
-    gRenderer.UploadMesh(*pMesh, dynamic);
+    g_pRenderer->UploadMesh(*pMesh, dynamic);
 }
 
 void UpdateMeshBuffer(Mesh mesh, int index, const void* pData, int dataSize, int offset)
 {
-    gRenderer.UpdateMeshBuffer(mesh, index, pData, dataSize, offset);
+    g_pRenderer->UpdateMeshBuffer(mesh, index, pData, dataSize, offset);
 }
 
 void UnloadMesh(Mesh mesh)
 {
-    gRenderer.UnloadMesh(mesh);
+    g_pRenderer->UnloadMesh(mesh);
 }
 
 void DrawMesh(Mesh mesh, Material material, Matrix transform)
 {
-    gRenderer.DrawMesh(mesh, material, transform);
+    g_pRenderer->DrawMesh(mesh, material, transform);
 }
 
 void DrawMeshInstanced(Mesh mesh, Material material, const Matrix* pTransforms, int instances)
 {
-    gRenderer.DrawMeshInstanced(mesh, material, pTransforms, instances);
+    g_pRenderer->DrawMeshInstanced(mesh, material, pTransforms, instances);
 }
 
 BoundingBox GetMeshBoundingBox(Mesh mesh)
@@ -7880,20 +7930,20 @@ void DrawBoundingBox(BoundingBox box, Color color)
         {box.max.x, box.max.y, box.max.z},
         {box.min.x, box.max.y, box.max.z}};
 
-    gRenderer.DrawLine3D(vertices[0], vertices[1], color);
-    gRenderer.DrawLine3D(vertices[1], vertices[2], color);
-    gRenderer.DrawLine3D(vertices[2], vertices[3], color);
-    gRenderer.DrawLine3D(vertices[3], vertices[0], color);
+    g_pRenderer->DrawLine3D(vertices[0], vertices[1], color);
+    g_pRenderer->DrawLine3D(vertices[1], vertices[2], color);
+    g_pRenderer->DrawLine3D(vertices[2], vertices[3], color);
+    g_pRenderer->DrawLine3D(vertices[3], vertices[0], color);
 
-    gRenderer.DrawLine3D(vertices[4], vertices[5], color);
-    gRenderer.DrawLine3D(vertices[5], vertices[6], color);
-    gRenderer.DrawLine3D(vertices[6], vertices[7], color);
-    gRenderer.DrawLine3D(vertices[7], vertices[4], color);
+    g_pRenderer->DrawLine3D(vertices[4], vertices[5], color);
+    g_pRenderer->DrawLine3D(vertices[5], vertices[6], color);
+    g_pRenderer->DrawLine3D(vertices[6], vertices[7], color);
+    g_pRenderer->DrawLine3D(vertices[7], vertices[4], color);
 
-    gRenderer.DrawLine3D(vertices[0], vertices[4], color);
-    gRenderer.DrawLine3D(vertices[1], vertices[5], color);
-    gRenderer.DrawLine3D(vertices[2], vertices[6], color);
-    gRenderer.DrawLine3D(vertices[3], vertices[7], color);
+    g_pRenderer->DrawLine3D(vertices[0], vertices[4], color);
+    g_pRenderer->DrawLine3D(vertices[1], vertices[5], color);
+    g_pRenderer->DrawLine3D(vertices[2], vertices[6], color);
+    g_pRenderer->DrawLine3D(vertices[3], vertices[7], color);
 }
 
 void DrawBillboard(const Camera3D& camera, Texture2D texture, Vec3 position, float scale, Color tint)
@@ -8573,7 +8623,8 @@ Vec2 MeasureTextCodepoints(Font font, const int* pCodepoints, int length, float 
     if (!pCodepoints || !font.valid || !font.glyphs || font.baseSize <= 0)
         return {};
     const float scale = fontSize / static_cast<float>(font.baseSize);
-    const float lineHeight = static_cast<float>(std::max(gTextLineSpacing > 0 ? gTextLineSpacing : font.baseSize, 1)) * scale;
+    const float lineHeight =
+        static_cast<float>(std::max(g_TextLineSpacing > 0 ? g_TextLineSpacing : font.baseSize, 1)) * scale;
     float maxW = 0.0f, x = 0.0f;
     int lines = 1;
     for (int i = 0; i < length; ++i)
@@ -8604,7 +8655,7 @@ void DrawTextCodepoint(Font font, int codepoint, Vec2 position, float fontSize, 
     const float w = static_cast<float>(font.glyphs[index].image.width) * scale;
     const float h = static_cast<float>(font.glyphs[index].image.height) * scale;
     ITexture it{font.texture.id, font.texture.width, font.texture.height, font.texture.mipmaps, font.texture.format, font.texture.valid};
-    gRenderer.DrawTexturePro(it, font.recs[index], Rectangle{position.x, position.y, w, h}, Vec2{}, 0.0f, tint);
+    g_pRenderer->DrawTexturePro(it, font.recs[index], Rectangle{ position.x, position.y, w, h }, Vec2{}, 0.0f, tint);
 }
 
 void DrawTextCodepoints(Font font, const int* pCodepoints, int codepointCount, Vec2 position, float fontSize, float spacing, Color tint)
@@ -8612,7 +8663,8 @@ void DrawTextCodepoints(Font font, const int* pCodepoints, int codepointCount, V
     if (!pCodepoints || !font.valid || !font.glyphs || !font.recs || font.texture.id == 0 || font.baseSize <= 0)
         return;
     const float scale = fontSize / static_cast<float>(font.baseSize);
-    const float lineHeight = static_cast<float>(std::max(gTextLineSpacing > 0 ? gTextLineSpacing : font.baseSize, 1)) * scale;
+    const float lineHeight =
+        static_cast<float>(std::max(g_TextLineSpacing > 0 ? g_TextLineSpacing : font.baseSize, 1)) * scale;
     ITexture it{font.texture.id, font.texture.width, font.texture.height, font.texture.mipmaps, font.texture.format, font.texture.valid};
     float x = 0.0f, y = 0.0f;
     for (int i = 0; i < codepointCount; ++i)
@@ -8629,7 +8681,8 @@ void DrawTextCodepoints(Font font, const int* pCodepoints, int codepointCount, V
         {
             const float w = static_cast<float>(font.glyphs[index].image.width) * scale;
             const float h = static_cast<float>(font.glyphs[index].image.height) * scale;
-            gRenderer.DrawTexturePro(it, font.recs[index], Rectangle{position.x + x, position.y + y, w, h}, Vec2{}, 0.0f, tint);
+            g_pRenderer->DrawTexturePro(it, font.recs[index], Rectangle{ position.x + x, position.y + y, w, h }, Vec2{},
+                                        0.0f, tint);
         }
         x += font.glyphs[index].advanceX * scale + spacing;
     }
@@ -8686,9 +8739,9 @@ void DrawTextPro(Font font, const char* pText, Vec2 position, Vec2 origin, float
             charPos.y -= origin.x * sinR + origin.y * cosR;
             const float w = static_cast<float>(font.glyphs[index].image.width) * scale;
             const float h = static_cast<float>(font.glyphs[index].image.height) * scale;
-            gRenderer.DrawTexturePro(it, font.recs[index],
-                                     Rectangle{charPos.x - w / 2.0f, charPos.y - h / 2.0f, w, h},
-                                     Vec2{w / 2.0f, h / 2.0f}, rotation, tint);
+            g_pRenderer->DrawTexturePro(it, font.recs[index],
+                                        Rectangle{ charPos.x - w / 2.0f, charPos.y - h / 2.0f, w, h },
+                                        Vec2{ w / 2.0f, h / 2.0f }, rotation, tint);
         }
         textOffset.x += font.glyphs[index].advanceX * scale + spacing;
         p += seq;
@@ -8697,7 +8750,7 @@ void DrawTextPro(Font font, const char* pText, Vec2 position, Vec2 origin, float
 
 void SetTextLineSpacing(int spacing)
 {
-    gTextLineSpacing = spacing;
+    g_TextLineSpacing = spacing;
 }
 
 void DrawFPS(int posX, int posY)

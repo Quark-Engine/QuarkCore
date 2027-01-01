@@ -40,6 +40,7 @@ namespace qci
         static GLuint CreateMipmappedTextureFromRgba(const uint8_t* pPixels, int width, int height,
                                                      int& outMipLevels);
         static GLint MinFilterForBoundTexture(bool point);
+        static void ReadTexturePixels(GLuint texture, int width, int height, void* pPixels);
         static void FlipRowsRgba(void* pPixels, int width, int height);
 
     private:

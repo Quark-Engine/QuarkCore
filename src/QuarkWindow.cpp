@@ -609,9 +609,9 @@ void SetConfigFlags(unsigned int flags)
 void SwapScreenBuffer()
 {
 #if defined(QC_ENABLE_OPENGL)
-    if (g_pRenderer && g_pRenderer->GetRendererType() == RendererType::OpenGL)
+    if (g_pRenderer && g_pRenderer->GetType() == RendererType::OpenGL)
     {
-        SDL_GL_SwapWindow(g_Win.pWindow);
+        SDL_GL_SwapWindow(g_Win.m_pWindow);
     }
 #else
     (void)g_Win;

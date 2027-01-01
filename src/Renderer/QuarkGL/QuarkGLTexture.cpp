@@ -60,12 +60,38 @@ namespace qci
     GLint QuarkGLTexture::MinFilterForBoundTexture(bool point)
     {
         GLint mipWidth = 0;
+        if (glad_glGetTexLevelParameteriv == nullptr)
+        {
+            return point ? GL_NEAREST : GL_LINEAR;
+        }
         glGetTexLevelParameteriv(GL_TEXTURE_2D, 1, GL_TEXTURE_WIDTH, &mipWidth);
         if (mipWidth > 0)
         {
             return point ? GL_NEAREST_MIPMAP_NEAREST : GL_LINEAR_MIPMAP_LINEAR;
         }
         return point ? GL_NEAREST : GL_LINEAR;
+    }
+
+    void QuarkGLTexture::ReadTexturePixels(GLuint texture, int width, int height, void* pPixels)
+    {
+        if (glad_glGetTexImage != nullptr)
+        {
+            glBindTexture(GL_TEXTURE_2D, texture);
+            glGetTexImage(GL_TEXTURE_2D, 0, GL_RGBA, GL_UNSIGNED_BYTE, pPixels);
+            glBindTexture(GL_TEXTURE_2D, 0);
+            return;
+        }
+
+        GLint previousFbo = 0;
+        glGetIntegerv(GL_FRAMEBUFFER_BINDING, &previousFbo);
+        GLuint fbo = 0;
+        glGenFramebuffers(1, &fbo);
+        glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texture, 0);
+        glPixelStorei(GL_PACK_ALIGNMENT, 1);
+        glReadPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, pPixels);
+        glBindFramebuffer(GL_FRAMEBUFFER, static_cast<GLuint>(previousFbo));
+        glDeleteFramebuffers(1, &fbo);
     }
 
     void QuarkGLTexture::FlipRowsRgba(void* pPixels, int width, int height)
@@ -322,9 +348,7 @@ namespace qci
             return Image{};
         }
 
-        glBindTexture(GL_TEXTURE_2D, texture.m_Id);
-        glGetTexImage(GL_TEXTURE_2D, 0, GL_RGBA, GL_UNSIGNED_BYTE, pBuffer);
-        glBindTexture(GL_TEXTURE_2D, 0);
+        ReadTexturePixels(texture.m_Id, texture.m_Width, texture.m_Height, pBuffer);
 
         FlipRowsRgba(pBuffer, texture.m_Width, texture.m_Height);
 

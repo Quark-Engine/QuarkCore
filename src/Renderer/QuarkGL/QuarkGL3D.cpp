@@ -1,5 +1,6 @@
 #include "QuarkGL3D.hpp"
 #include "../QuarkIRenderer.hpp"
+#include "QuarkGLShader.hpp"
 
 #include <glad/glad.h>
 
@@ -107,11 +108,11 @@ namespace qci
         static GLuint LinkProgram(const char* pVertexSource, const char* pFragmentSource)
         {
             const GLuint vs = glCreateShader(GL_VERTEX_SHADER);
-            glShaderSource(vs, 1, &pVertexSource, nullptr);
+            QuarkGLShader::SetSource(vs, pVertexSource);
             glCompileShader(vs);
 
             const GLuint fs = glCreateShader(GL_FRAGMENT_SHADER);
-            glShaderSource(fs, 1, &pFragmentSource, nullptr);
+            QuarkGLShader::SetSource(fs, pFragmentSource);
             glCompileShader(fs);
 
             const GLuint program = glCreateProgram();

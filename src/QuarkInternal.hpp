@@ -8,6 +8,17 @@
 #include <string>
 
 /**
+ * @brief Touch point together with the SDL finger that owns it.
+ */
+struct STouchState
+{
+    SDL_FingerID m_FingerId = 0;
+    STouchPoint m_Point;
+    bool m_EndPending = false;
+    ETouchPointPhase m_EndPhase = TOUCH_PHASE_ENDED;
+};
+
+/**
  * @brief Shared internal state for windowing and input.
  */
 struct WindowState
@@ -46,6 +57,7 @@ struct WindowState
     Vec2 m_MousePosition{};
     Vec2 m_PreviousMousePosition{};
     Vec2 m_MouseWheel{};
+    std::vector<STouchState> m_vTouches;
 
     std::vector<std::string> m_vDroppedFiles;
     std::vector<int> m_vPressedChars;
@@ -73,6 +85,8 @@ namespace qci
 extern qci::IRenderer* g_pRenderer;
 extern WindowState g_Win;
 extern TextureFilter g_TextureFilter;
+extern Vec2 g_MouseOffset;
+extern Vec2 g_MouseScale;
 
 QCAPI bool LoadImageFile(const char* pPath, ImageFileData& out, int desiredChannels = 4);
 
